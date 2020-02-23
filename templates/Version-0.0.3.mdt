@@ -1,0 +1,47 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Adding a layout system
+
+Before we can add more components, we need to set up a layout system. To get the most potential out of our framework, we want to unify layouts between iOS and Android. Let's start integrating [UniLayout](https://github.com/crescentflare/UniLayout).
+
+
+## Adding layout containers
+
+### Set up UniLayout
+
+Start by adding the library to the !!git_file("Podfile", "slicing-ios/Podfile", true) and !!git_file("build.gradle", "app/build.gradle"). After this we convert our basic view to a UniView as well as supporting new layout properties (like visibility and padding) in the generic view properties function. Make these changes to the viewlet utility !!git_file_multi("ViewletUtil") class. Also don't forget to change the !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity") to create the UniView as well. It's a good idea to also add these properties to the !!git_file("viewlet JSON schema", "schema_viewlet.json") while we're at it.
+
+!!git_refs(2)
+
+### Adding a frame container
+
+Our layout system works with containers in which we can place our view components. We'll start with a simple frame container !!git_file_multi("FrameContainerView"), used for overlapping views which are drawn over each other. The frame container uses a new method in the viewlet utility !!git_file_multi("ViewletUtil") to create its sub components. Don't forget to register this new component in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate").
+
+In the new viewlet utility method you may have noticed two properties: recycling and refId. When inflating new properties over the same view (which happens when hot reloading) it can be useful to enable recycling on the container. Then it will keep the view structure (if possible) and just overwrites its sub components with the new properties. The refId property of a component can be used to access it later from our source code (by using a binder).
+
+Before we can use the container, we need to apply some layout properties on its sub components (for example: width, height and margin). Let's extend the viewlet utility !!git_file_multi("ViewletUtil") to read out those properties. Use properties like **width**/**height** to set the size of the sub component and **gravity** to align the component either horizontally or vertically within its container.
+
+Our container is now ready. It's time to replace our simple view with a frame container in the !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity") as well as improving the onPageUpdated method. If the root element of the page layout is not a frame container, it will wrap it as a sub component. To finish it up we're adding the frame container component and all those new layout properties to the !!git_file("viewlet schema", "schema_viewlet.json"). We'll also adjust our !!git_file("game.json") page to test the result.
+
+!!git_refs(4)
+&nbsp;
+
+![](images/0.0.3/frame_container.png)
+
+###### (Visualization of a stacked layout within a frame container)
+
+### Adding a linear container
+
+Linear containers are used to layout sub items horizontally next to each other or vertically below each other (depending on its orientation, the default is vertical). Let's add the component on !!git_file("iOS", "LinearContainerView.swift") and !!git_file("Android", "LinearContainerView.kt"). Also register it in the !!git_file("app delegate", "AppDelegate") and !!git_file("base application", "BaseApplication").
+
+In some cases a linear container has additional space available after performing the layout of its sub items. If we want a view to occupy this remaining space, we can use the weight layout property. Add it to the viewlet utility !!git_file_multi("ViewletUtil"). This is a layout property specified per view. If multiple views have a weight, the remaining space is divided evenly based on the total weight of all the items.
+
+Now it's time to start testing. Add the new component and the weight property to the !!git_file("viewlet schema", "schema_viewlet.json") and try multiple type of layouts in the !!git_file("game.json") file. With hot reloading enabled you can easily explore all the possibilities.
+
+!!git_refs(2, 1)
+&nbsp;
+
+![](images/0.0.3/linear_container.png)
+
+###### (Visualization of horizontal and vertical linear containers)

@@ -1,0 +1,71 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Implementing a basic slicing mechanic
+
+Let's add a component that's needed for the game itself. First we'll take the time to go through all the logic that's behind the slicing algorithm. We'll start with the basics, in future versions we'll add more logic around it that makes more sense to the player.
+
+After going through the algorithm we'll implement it in a level canvas component and test our slices by adding them manually in our page json file.
+
+
+## The slicing algorithm
+
+### Clipping the level with a polygon
+
+Imagine we want to draw a level view with three of its corners already sliced away. We can use the path classes on [Android](https://developer.android.com/reference/android/graphics/Path) and [iOS](https://developer.apple.com/documentation/uikit/uibezierpath) to define the shape, and then apply it as a mask to only draw that part of the level. To be able to store and slice the shape, we're going to add a polygon !!git_file_multi("Polygon") class.
+
+As seen in the images below, the shape is built from a set of points. When drawing arrows between these points we'll see that it goes in a clockwise direction. From now on we'll call these vectors and they will be needed for our slicing algorithm as well. Let's add a vector class to our project !!git_file_multi("Vector").
+
+![](images/0.0.5/slicing_algorithm_shape.png)![](images/0.0.5/slicing_algorithm_vectors.png)
+
+Because the vectors have a direction, we can have a left and a right side (relative to the arrow). The last image shows the left side of each vector being red and the right side being blue. With our connected shape the result is that the inner edges are blue and the outer edges are red. This will be important for our slicing algorithm and will only work if the points of the polygon go in a clockwise direction.
+
+![](images/0.0.5/slicing_algorithm_vector_sides.png)![](images/0.0.5/slicing_algorithm_shape_sides.png)
+
+!!git_refs(1)
+
+### Validating the polygon shape
+
+To make sure the polygon doesn't get corrupted, let's add some validation to it. First we'll need to extend our vector !!git_file_multi("Vector") object. It has an optimized formula to check on which side another point is located (left, right or in the middle).
+
+There is a neat trick to check whether a polygon is clockwise or counter-clockwise. The idea is to locate the highest point of the shape (and if there are multiple, using the one that has the highest x position). Make a vector from the highest point (x) and the previous point (p), then check if the next point (n) is to the left or right of the vector. If it's to the right the points go clockwise. Add this check to the polygon object !!git_file_multi("Polygon").
+
+![](images/0.0.5/slicing_algorithm_clockwise_check.png)
+
+!!git_refs(1)
+
+### Making the slice
+
+The idea is to create a slicing vector that goes through our polygon shape and, if successful, return a newly sliced polygon. We'll make a simplified version and ignore many edge cases which won't be possible in our game (like slicing away two tiny corners in an odd shape with one slice).
+
+![](images/0.0.5/slicing_algorithm_not_supported.png)![](images/0.0.5/slicing_algorithm_supported.png)
+
+Let's begin by adding a line intersection formula to our vector object !!git_file_multi("Vector"). To implement our slicing algorithm we can convert our polygon to a list of vectors and do an intersection test with the vector that we slice with.
+
+It should hit only two vectors of the shape, one to enter the shape (the red left side) and one to exit the shape again (the blue right side). The sliced shape can then be created by beginning with the intersection point that entered the shape, then going to the second intersection point and finally taking the remaining points that are on the right side of the slicing vector.
+
+![](images/0.0.5/slicing_algorithm_slice_right.png)![](images/0.0.5/slicing_algorithm_slice_left.png)
+
+Let's add that algorithm together with the vector conversion to our polygon object !!git_file_multi("Polygon"). With that in place, we've finished our algorithm and are ready to integrate it in a component.
+
+!!git_refs(2, 1)
+
+## The level canvas component
+
+### Creating the component
+
+The level canvas contains the part of the level that's not sliced away. It has a polygon to keep track of that area which is a square filling the entire canvas by default. The size of the polygon also depends on the canvas width and height, which are available as component properties. This size doesn't depend on the screen size to keep our game logic simple.
+
+Let's begin by adding this component !!git_file_multi("LevelCanvasView"). We also need to adjust the polygon object !!git_file_multi("Polygon") to be able to convert it to a native path object. This object can then be used as a clipping mask to prevent drawing outside of our polygon shape. To finish it, also register it in the !!git_file("app delegate", "AppDelegate") and !!git_file("base application", "BaseApplication").
+
+For Android the clipping works a bit differently than on iOS. On Android the clipping path only works on the child views, rather than the view itself (like iOS). That's why it needs a separate drawing view and forwards the background color to it. What's also important to know is that the clipping mask doesn't automatically change when the view size changes. It needs to listen for events that changes the layout or size of the view, and then update the path accordingly.
+
+Before we continue with the slice test, let's check if the basic component works. Add it to the !!git_file("viewlet schema", "schema_viewlet") and the !!git_file("page json", "game.json") file to test it out using a white background color. For simplicity the component will be square, its width and height are 90% of the total screen width.
+
+!!git_refs(2)
+
+### The component slicing test
+
+We're now ready to put our slicing algorithm in action. Extend the viewlet of the level canvas component !!git_file_multi("LevelCanvasView") to apply the slicing vectors to its polygon. Because it's just for testing, the slicing property will be a simple array of 4 coordinates (2 sets of x/y positions) per slice. Add it to the !!git_file("viewlet schema", "schema_viewlet") as well. Adjust the !!git_file("page json", "game.json") file as an example for multiple slices in several level canvas components.
+
+!!git_refs(2, 1)

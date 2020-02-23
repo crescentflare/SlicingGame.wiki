@@ -1,0 +1,62 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Finalizing the first prototype
+
+Let's take the time to take a look at what we have and add some final polish so we can finish our first prototype as version 0.1.0. The game reset button doesn't look as good as it could be, so let's improve that. Also we're going to add some more background artwork.
+
+
+## Improving the reset button
+
+### Differences between iOS and Android
+
+The title bar would be a great spot to place our reset button. However, the title bar looks and behaves a bit differently between the two platforms. On iOS the title is centered and there is room for two buttons which fade out when highlighted. On Android the title is left aligned and the background behind the button is highlighted instead of the button itself.
+
+Thankfully we can easily support both behaviors by doing a different implementation on each platform while keeping the properties in component the same. Each one has a tricky problem to solve. On iOS we need to keep the title centered no matter what button is shown. On Android we want to simulate the ripple effect of the background which extends outside of the component.
+
+### Extending the title bar component
+
+Before we start we need a couple of drawable xml files for Android to highlight the background (download the zip file !!git_zip("here", "title_bar_drawables.zip", "src/main/res", "drawable/title_bar_highlight_black.xml", "drawable/title_bar_highlight_circle_black.xml", "drawable/title_bar_highlight_circle_white.xml", "drawable/title_bar_highlight_white.xml", "drawable-v21/title_bar_highlight_black.xml", "drawable-v21/title_bar_highlight_white.xml", "drawable-v21/title_bar_rounded_corners.xml")). Depending on the Android version we can use the ripple effect or fall back to a simple highlight (both will use a circle shape).
+
+Now we can adjust the component !!git_file_multi("GameTitleBarView") including its layout file !!git_file_multi("GameTitleBar.json", "game_title_bar.json"). Let's also extend the !!git_file("viewlet schema", "schema_viewlet") to include the new title bar buttons and their events when tapped.
+
+For iOS there is a neat trick to keep the title centered. It works by having both buttons (left and right) occupy the same space and making sure they are both visible or both hidden. Even if there should be only one button available, the other visible button won't have an image so the player can't see it (but it will take its place in the layout).
+
+On Android the trick is to use a circle that extends outside of the component to give the illusion of a curved rectangle. To make this work, there is a negative margin on a container that holds the button. To position of the button is then corrected by using padding in the opposite direction of the negative margin. 
+
+!!git_refs(1)
+&nbsp;
+
+![](images/0.1.0/game_title_bar_android.png)
+
+###### (Shows the layout of the trick on the Android title bar)
+
+### Moving the button 
+
+With everything prepared we can now remove the overlay button and move it to the title bar. The event to reset the game will stay the same. Apply the changes in the !!git_file("page json", "game.json") file. Things look a lot better now does it?
+
+!!git_refs(1, 1)
+
+
+## Adding more backgrounds
+
+### Adding the background images
+
+Until now we've been looking at the same background image for a while, it's time to add some variation. The !!git_file("sketch file", "starry_night.sketch") of the starry night background has been updated and there are new images for a !!git_file("lightning storm", "lightning_storm.sketch") and !!git_file("morning mist", "morning_mist.sketch") background. Exports are available as a zip file (!!git_zip("iOS", "backgrounds.zip", "Assets.xcassets", "background_level_starry_night.imageset/Contents.json", "background_level_starry_night.imageset/background_level_starry_night@2x.png", "background_level_starry_night.imageset/background_level_starry_night@3x.png", "background_level_morning_mist.imageset/Contents.json", "background_level_morning_mist.imageset/background_level_morning_mist@2x.png", "background_level_morning_mist.imageset/background_level_morning_mist@3x.png", "background_level_lightning_storm.imageset/Contents.json", "background_level_lightning_storm.imageset/background_level_lightning_storm@2x.png", "background_level_lightning_storm.imageset/background_level_lightning_storm@3x.png") / !!git_zip("Android", "backgrounds.zip", "src/main/res", "drawable-mdpi/background_level_starry_night.png", "drawable-hdpi/background_level_starry_night.png", "drawable-xhdpi/background_level_starry_night.png", "drawable-xxhdpi/background_level_starry_night.png", "drawable-xxxhdpi/background_level_starry_night.png", "drawable-mdpi/background_level_morning_mist.png", "drawable-hdpi/background_level_morning_mist.png", "drawable-xhdpi/background_level_morning_mist.png", "drawable-xxhdpi/background_level_morning_mist.png", "drawable-xxxhdpi/background_level_morning_mist.png", "drawable-mdpi/background_level_lightning_storm.png", "drawable-hdpi/background_level_lightning_storm.png", "drawable-xhdpi/background_level_lightning_storm.png", "drawable-xxhdpi/background_level_lightning_storm.png", "drawable-xxxhdpi/background_level_lightning_storm.png"))
+
+!!git_refs(2)
+
+### Implementing random backgrounds
+
+The idea is to make our three backgrounds available in a random order, and cycle through them with each game restart event. The best place for this logic is the game module !!git_file_multi("GameModule"). It has a small optimization which checks the backgrounds and only updates the component when they are actually different. To verify this, we need to implement an interface and protocol for comparison in our image source object !!git_file_multi("ImageSource").
+
+We can now update our !!git_file("viewlet schema", "schema_viewlet") and !!git_file("module schema", "schema_module") files. We'll have to put the image source object in a separate !!git_file("schema", "schema_image_source") to make it work with the module schema. For now the dimension object is duplicated in both viewlet and image source schemas (which we may fix later, if more things get duplicated in the future).
+
+Update the !!git_file("page json", "game.json") file to define our new random background images. If you feel like it, you could even look up a few images online and directly add their URLs to the mix :)
+
+!!git_refs(2, 1)
+&nbsp;
+
+![](images/0.1.0/background_level_starry_night.png)&nbsp;![](images/0.1.0/background_level_lightning_storm.png)&nbsp;![](images/0.1.0/background_level_morning_mist.png)
+
+###### (Our new background images)

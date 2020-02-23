@@ -1,0 +1,83 @@
+!!git_branches("develop")
+!!git_skip_commits(1)
+
+# Loading online JSON pages
+
+With the JSON page structure in place, we can now add support for online JSON pages as well as hot reloading. It will allow us prototype and test our work more quickly, because we won't have to rebuild and restart the app.
+
+To test this, we're going to run a local NodeJS server to host our page files.
+
+## Basic online page loading
+
+### Setting up a NodeJS server
+
+Let's start by installing [NodeJS](https://nodejs.org). When done, create a devserver folder in your project and add a !!git_file("package.json", "devserver/package.json") file. Then open a terminal, go to the devserver folder and run **npm install**. This will install the [SmartMockServer](https://github.com/crescentflare/SmartMockServer) module so we can easily set up a file server.
+
+To be able to run the server, we need to add a !!git_file("server.js", "devserver/server.js") file that boots the mock server module and a !!git_file("config.json") file with the configuration. Also we need to create an devserver/endpoints folder. In the endpoints folder add the !!git_file("properties.json", "endpoints/properties.json") file. This will be the main index page. It will not work until we add the file server, which is up next.
+
+To finish it up we set a symlink at devserver/endpoints/pages pointing to ../../pages. The pages folder also needs a !!git_file("properties.json", "pages/properties.json") for the file server. Finally add a !!git_file("shell script", "devserver/runserver", true) or !!git_file("batch file", "runserver.bat") to easily launch the devserver from Finder or Explorer (for the shell script, you may need to execute **chmod +x runserver** command in the terminal to make it runnable). When you run the mock server, it will show the IP-addresses that it can be reached at. Paste the entire URL (including the port) in your browser to test the file server. If it works correctly, you can browse to your game.json file.
+
+!!git_refs(2)
+
+### Preparations for online loading
+
+Before we can add our network code, we need to set up a network library. On Android we'll use [OkHttp](https://github.com/square/okhttp), on iOS [Alamofire](https://github.com/Alamofire/Alamofire). Also we'll add a [configuration menu](https://github.com/crescentflare/DynamicAppConfig) so we can easily enter the IP-address the app will connect to. Add these to the !!git_file("Podfile", "slicing-ios/Podfile", true) and !!git_file("build.gradle", "app/build.gradle") files. In a terminal, run **pod install** inside the iOS project folder to install the libraries.
+
+Now let's set up the configuration menu. The available options can be specified in a model file !!git_file_multi("CustomAppConfigModel"). We also need to add the page loading mode enum !!git_file_multi("AppConfigPageLoadingMode") in which we can choose to load our pages locally or online. Finally there is an app config manager !!git_file_multi("CustomAppConfigManager") that returns our model.
+
+For iOS we're going to listen for a shake event to open the configuration menu. For this we need a custom UIWindow class together with our page view controller. Also we need to activate the menu (except if it's a release build). Adjust the !!git_file("AppDelegate") class to implement this. For Android the configuration menu will be opened by a long press. First register the menu activities in the !!git_file("manifest", "AndroidManifest") and activate the menu in the !!git_file("base application", "BaseApplication"). Then we can open the menu by adding the long press listener in the !!git_file("page activity", "PageActivity").
+
+!!git_refs(3)
+
+### Implement online loading
+
+We will support two ways to load our pages online. One is to use the configuration menu and set the page loading mode to server. The other is to use a URL directly when creating the page activity or view controller (instead of just the filename). Start by adding online loading support to the page loader class !!git_file_multi("PageLoader").
+
+For Android we need a bit of extra work. On newer versions of Android traffic over http is disabled. We're going to enable it for debug builds only by adding 2 boolean resource files (!!git_file("debug", "debug/res/values/booleans.xml") / !!git_file("release", "main/res/values/booleans.xml")). Create the src/debug/res/values folder if needed. This boolean value will be used in our !!git_file("manifest", "AndroidManifest") (we'll also enable the internet permission there).
+
+With everything set up, we can finally integrate the online page loading support in our !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity"). During creation of the activity or view controller, the page is preloaded when loading it locally or if it's already cached. If the page was changed during inactivity, it tries to inflate the page again. If may also reload the page when needed in any other case. Also it re-initializes the page loader if there was a change in the configuration menu.
+
+!!git_refs(3)
+
+### Testing the result
+
+We can now test loading pages both locally or remotely by using the configuration menu and the NodeJS server. Set the page loading mode to server and try to change the background color by !!git_file("changing the game.json file", "game.json") and restarting the app. If you're feeling like it, you may even try to host the JSON file somewhere else (like [firebase hosting](https://firebase.google.com/docs/hosting)).
+
+!!git_refs(1, 1)
+&nbsp;
+
+![](images/0.0.2/online_page_loader.png)
+
+###### (A diagram showing the online page loading flow)
+
+
+## Adding hot reloading
+
+### Updating the page loader
+
+Let's start by extending the page loading mode with the new hot reloading option !!git_file_multi("AppConfigPageLoadingMode") so we can enable or disable it. Then we're going to adjust our page loader !!git_file_multi("PageLoader"). For Android we also need a !!git_file("page loader listener", "PageLoaderListener"). Finally we will integrate it with our !!git_file("activity", "PageActivity") and !!git_file("view controller", "PageViewController").
+
+There are many changes here. The page loader becomes more event-driven: the view controller or activity kicks off the loading process and receives an event when the page is updated. When hot reloading is enabled, the page loader will try to load the JSON file continuously while sending events. There are two kind of events, one for page updates and the other for state changes (which can be used to listen for errors). The page loader only remains active while the view controller and activity are listening. It's the responsibility of the view controller and activity to register themselves as a listener when they become active, and unregister when they are inactive or destroyed.
+
+Additionally the page loader uses SHA256 hashing to only send page updates if the file was changed (to prevent the user interface from updating continuously). With hot reloading enabled, it also sends this hash to the NodeJS server. The server is then able to keep the connection open until the file is changed (also known as long polling). We're ready to try it out. Make changes to the background color in your game.json file again and see the changes almost immediately on your devices when saving the file (isn't that cool?).
+
+!!git_refs(2)
+
+### Adding JSON schema support
+
+Now that the basics are in place, let's take a bit of time to make an improvement. Right now the page JSON structure needs to be guessed when creating a new file. With [JSON schema](http://json-schema.org) we're able to add validation to our JSON files as well as autocompletion. As an example, we're going to integrate the some JSON schemas in Android Studio (but you may prefer another editor, there are multiple alternatives like [Visual Studio Code](https://code.visualstudio.com)). Add the !!git_file("page schema", "schema_page.json") and !!git_file("viewlet schema", "schema_viewlet.json") files to your Android project folder.
+
+The JSON schemas can be configured in Android Studio preferences. Go to languages & frameworks -> schemas and DTDs -> JSON schema mappings. Add a new entry (by clicking + in the top left corner), browse to the schema_page.json file and set it to version 7. Add a new directory mapping (by clicking + in the bottom left corner) and set it to your pages folder in assets. Open the game.json file in Android Studio and try it out.
+
+!!git_refs(1)
+
+### Wrapping it up
+
+Before we finish this version, let's add a little safety check in our page loading. Right now the app will stop during inflation if the page JSON structure isn't correct. We're going to fix this by showing a red screen if the layout doesn't have a viewlet 'view' as its root element. Adjust the !!git_file("activity", "PageActivity") and !!git_file("view controller", "PageViewController") to improve stability.
+
+!!git_refs(1, 2)
+&nbsp;
+
+![](images/0.0.2/event_based_page_loader.png)
+
+###### (A diagram showing the new event based page loader integration)

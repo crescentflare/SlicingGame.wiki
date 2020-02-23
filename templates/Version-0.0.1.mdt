@@ -1,0 +1,109 @@
+!!git_branches("develop")
+!!git_skip_commits(3)
+
+# Making the skeleton app
+
+To get started we like to have something running as quick as possible and then iterate on it. In this article we'll go through the process of creating both an iOS and Android app, but if you're only interested in making one, you can ignore the other.
+
+For iOS we'll be programming in Swift, on Android we'll use Kotlin. Make sure that Xcode 11 is installed when building for iOS.
+
+
+## Creating a new project
+
+### A new iOS project in Xcode
+
+When making a new project it's best to choose the 'single view app' template, it's the most simple. Enter the product name (like 'SlicingGame'), select storyboard as the user interface (it's easier to set up, even if we're not going to use them) and choose where to save it. After selecting a location the project template should be ready. We'll need to remove the storyboard so we'll have a little bit of cleaning to do.
+
+First let's adjust the existing view controller and move/rename it (as !!git_file("PageViewController")). In the loadView method the view is set to an empty UIView. The background color is set to .green so we can check that the app opens correctly. In the !!git_file("app delegate", "AppDelegate"), we will remove everything except application didFinishLaunchingWithOptions. In that method it creates a new UIWindow object with the background color set to .black and has a root view controller set to the view controller we've just created. Then the window becomes a key window and is set to visible.
+
+Now let's clean up some unused classes and settings. Remove the scene delegate class and the Main.storyboard file. To make the build work we also need to set the 'Main Interface' setting to an empty string in the target build settings as well as delete the 'Application Scene Manifest' entry in the !!git_file("plist file", "Info.plist"). That plist file also enabled the portrait orientation only, the others are disabled.
+
+In the future we want to disable certain debug features in our release builds. To prepare for that, go to the build settings of the slicing game target and look for 'Swift Compiler - Custom Flags'. In the active compilation conditions category it already makes a definition for DEBUG. Add one for RELEASE as well. Also we want to set the deployment target to iOS 9.0, to support many devices.
+
+!!git_refs(1)
+
+### A new Android project in Android Studio
+
+For the new project we'll be using the 'Empty Activity' template. Set the minimum API level to 16, choose a product name and save location and the project should be ready for use. Now let's do some cleaning.
+
+The layout xml setup will be replaced by a simple view. Let's make our adjustments in the empty activity and move/rename it (as !!git_file("PageActivity")). In the onCreate method of the activity, it manually creates a new view object, changes the background color to Color.GREEN and sets it as a content view. Remove the layout and test folders (including all files) and finalize the !!git_file("styles.xml"), !!git_file("strings.xml") and !!git_file("colors.xml") files. Also remove the constraint layout and test dependencies in the !!git_file("build.gradle", "app/build.gradle") file. In the !!git_file("manifest file", "AndroidManifest") set the screen orientation property of the activity to portrait.
+
+!!git_refs(1, 1)
+
+### Running your apps
+
+We can now run the basic skeleton app on the iOS simulator or device as well as the Android emulator or device. It should show a screen filled with a green color. We can now continue to set up our JSON framework.
+
+![](images/0.0.1/apple_skeleton.png)&nbsp;&nbsp;![](images/0.0.1/android_skeleton.png)
+
+###### (Took inspiration from Sandor at [Dribbble](https://dribbble.com/shots/3905146-Android-Skeleton) for the Android skeleton logo)
+
+
+## Loading JSON files
+
+### Setting up a pages folder
+
+Our apps will load the user interface from JSON files. The idea is to share these between Android and iOS, so we only have to create these once. In the root of the project create a pages folder with a !!git_file("new page", "game.json"). The layout is a bit deeper in the JSON structure. This allows us to add more things than just the layout to these files later on (making it future proof).
+
+To share these pages, we're going to create [symlinks](https://www.google.com/search?q=how+to+create+a+symlink) in the Android and iOS projects that point to the shared pages folder. For iOS add it in the same folder as the project file, for Android add it the main/assets folder (create the folder if needed). When done, your folder structure should look something like this:
+
+```
+pages
+  game.json
+slicing-ios
+  slicing.xcodeproj
+  Pages (pointing to ../pages)
+  Other files
+slicing-android
+  build.gradle
+  app
+    src
+      main
+        assets
+          pages (pointing to ../../../../../pages)
+        java
+          Nested source code structure
+  Other files
+```
+
+For Android the folder will work as is. For iOS it needs to be dragged into the Xcode project. Make sure to select 'Create folder references' before confirming this action. In Xcode the folder should have a blue color. Don't forget to select the 'Create groups' option again when adding the next source code file.
+
+!!git_refs(2)
+
+### Adding JSON inflator
+
+We'll be using the [JSON inflator](https://github.com/crescentflare/JsonInflator) library to create or adjust the view object (which currently has a green color) with JSON. On Android we can easily add the library to the !!git_file("build.gradle", "app/build.gradle") file. On iOS we need to set up [CocoaPods](https://guides.cocoapods.org/using/getting-started.html). After installing it, create a !!git_file("Podfile", "slicing-ios/Podfile", true) with the JSON inflator library in the same folder as your Xcode project. Run pod install in the terminal to convert the project to a CocoaPods enabled workspace.
+
+!!git_refs(1)
+
+### Creating your first viewlet
+
+JSON inflator works by making classes with static (factory) methods which are able to create or update an object (like a view), let's call these classes viewlets. These viewlets are then centralized in a registry so we can have multiple kind of views being created by several of these viewlet objects. Let's start by making a singleton containing a viewlet registry for !!git_file("iOS", "Inflators.swift") and !!git_file("Android", "Inflators.kt").
+
+Further on we'll create one viewlet and register it as a type 'view'. In the future we'll add even more (like 'text' and 'image'). The name 'viewlet' is used as the first parameter in creating the registry and it's also used as a field in the game.json file (which is no coincidence, this is how the library knows which viewlet to use).
+
+Now that the basics are set up, let's create a viewlet class. We'll wrap it in a viewlet utility for !!git_file("iOS", "ViewletUtil.swift") and !!git_file("Android", "ViewletUtil.kt"). The viewlet is simple, it has a create method to make a new view, an update method to set properties on that view and a recycle method (which we'll handle later). Setting the background color is part of an **applyGenericViewAttributes** method so we can reuse that code for other viewlets later on. For Android also add the junit library in the !!git_file("build.gradle", "app/build.gradle") file.
+
+The assertInflateOn method will be called to replace the properties of the root view (like the green color) with properties from the JSON file. It contains additional assertion checks that will help us if we make a mistake (for example, trying to set image view properties on a text label). The last step is to register the viewlet in the !!git_file("AppDelegate") (iOS) and !!git_file("BaseApplication") (Android). On Android the BaseApplication also needs to be added to the !!git_file("manifest", "AndroidManifest").
+
+!!git_refs(3)
+
+### Loading the page
+
+We're now going to finalize the code so we can load the page file. For that we'll create a Page class to store the JSON data !!git_file_multi("Page"). It can be created with JSON data, then we can fetch the layout data structure from that class.
+
+The Page class also stores an SHA256 hash of its data, which we can use to detect if the page has changed. For iOS we're going to add an !!git_file("SHA256 string extension", "String+SHA256.swift") and an !!git_file("SHA256 data extension", "Data+SHA256.swift"). For Android we only need the !!git_file("string extension", "StringSHA256.kt"). For Android we also need to add the [GSON library](https://github.com/google/gson) to the !!git_file("build.gradle", "app/build.gradle") file to parse the JSON string.
+
+We like to store our pages in a cache, so we won't have to load them every time. Add the PageCache singleton class !!git_file_multi("PageCache") to the project. We can add the PageLoader !!git_file_multi("PageLoader") class as well. The Android page loader uses Kotlin coroutines, add it to the !!git_file("root build.gradle", "slicing-android/build.gradle") and !!git_file("app build.gradle", "app/build.gradle") files. For now the loader is only able to load pages locally.
+
+Now that everything is prepared, we can hook our page loader to our !!git_file("view controller", "PageViewController.swift") and !!git_file("activity", "PageActivity"). We also like to pass the JSON file as a parameter when creating these, so we can (re-)launch the same view controller or activity for multiple pages. For iOS we will specify the game.json file in the !!git_file("AppDelegate"). On Android we have a fallback to a default parameter (game.json) if the intent parameter is not given (which is always the case when launching the first activity).
+
+!!git_refs(3)
+
+### Testing the result
+
+After all of this hard work we're finally able to see the result. If everything went correctly, the activity or view controller loads a page through the page loader, and then uses the viewlet utility (and JSON inflator) to apply the properties on the root view. This will change the background color from green to blue.
+
+![](images/0.0.1/page_loader.png)
+
+###### (A diagram showing the page loading process)

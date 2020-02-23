@@ -1,0 +1,631 @@
+// --
+// Definitions
+// --
+
+// Global constants
+class Constants {
+    static final String REPOSITORY_SOURCE = "https://github.com/crescentflare/SlicingGame.git"
+    static final String REPOSITORY_TARGET = "slicing-game"
+    static final String REPOSITORY_LINK = "https://github.com/crescentflare/SlicingGame"
+    static final String REPOSITORY_RAW_LINK = "https://raw.githubusercontent.com/crescentflare/SlicingGame"
+    static final String TOOL_GENERATE_ZIP_LINK = "https://crescentflare.github.io/SlicingGame/download_archive.html"
+    static final List<String> RAW_FILES = [ "sketch", "png", "jpg", "jpeg", "gif" ]
+}
+
+// Git file status enum
+enum FileStatus {
+    ADDED, MODIFIED, DELETED, RENAMED, UNKNOWN
+
+    static def fromString(string) {
+        switch (string) {
+            case "A":
+                return ADDED
+            case "M":
+                return MODIFIED
+            case "D":
+                return DELETED
+            case "R":
+                return RENAMED
+            default:
+                return UNKNOWN
+        }
+    }
+}
+
+
+// --
+// Preparation tasks
+// --
+
+// Create a build folder if needed
+task createBuildFolder {
+    doLast {
+        File buildFolder = new File("build/outputs")
+        if (!buildFolder.exists()) {
+            buildFolder.mkdirs()
+        } else if (!buildFolder.isDirectory()) {
+            throw new GradleException("Can't create build folder")
+        }
+    }
+}
+
+// Clone or update the repository
+task updateRepository {
+    dependsOn createBuildFolder
+    doLast {
+        File repositoryFolder = new File("build/$Constants.REPOSITORY_TARGET")
+        if (!repositoryFolder.exists()) {
+            String result = ("git clone $Constants.REPOSITORY_SOURCE $repositoryFolder").execute().text
+            println result
+        } else {
+            String result = "git fetch".execute([], repositoryFolder).text
+            println result
+        }
+    }
+}
+
+
+// --
+// Helpers
+// --
+
+// Remove empty lines at the beginning and end of the array
+static def trimEmptyLines(List<String> lines) {
+    // Remove beginning empty items
+    boolean firstFound = false
+    lines.removeIf {
+        if (it.trim().size() == 0) {
+            return !firstFound
+        } else {
+            firstFound = true
+        }
+        return false
+    }
+
+    // Remove ending empty items
+    firstFound = false
+    lines.reverse(true).removeIf {
+        if (it.trim().size() == 0) {
+            return !firstFound
+        } else {
+            firstFound = true
+        }
+        return false
+    }
+    lines.reverse(true)
+}
+
+// Get a list of template files to process
+static def gatherVersionTemplates() {
+    File templateFolder = new File("templates")
+    String[] result = templateFolder.list() ?: new String[0]
+    List<String> sortedResult = result.toList().toSorted()
+    sortedResult.removeIf { !it.startsWith("Version") }
+    return sortedResult
+}
+
+// Find a git function and parameters to process
+static def findGitFunction(String string) {
+    // Determine function markers
+    Map<String, Object> functionInfo = [:]
+    int index = string.indexOf("!!git_")
+    if (index < 0) {
+        return null;
+    }
+    int openBraceIndex = string.substring(index).indexOf("(") + index
+    if (openBraceIndex < 0) {
+        return null
+    }
+    int closeBraceIndex = string.substring(openBraceIndex).indexOf(")") + openBraceIndex
+    if (closeBraceIndex < 0) {
+        return null
+    }
+
+    // Parse and return info
+    List<String> parameters = string.substring(openBraceIndex + 1, closeBraceIndex).split(",")
+    functionInfo["pattern"] = string.substring(index, closeBraceIndex + 1)
+    functionInfo["function"] = string.substring(index + 2, openBraceIndex)
+    functionInfo["parameters"] = []
+    parameters.each {
+        String parameter = it.trim()
+        if (parameter.startsWith('"') && parameter.endsWith('"')) {
+            functionInfo["parameters"].add(parameter.substring(1, parameter.size() - 1))
+        } else if (parameter.equals("true")) {
+            functionInfo["parameters"].add(true)
+        } else if (parameter.equals("false")) {
+            functionInfo["parameters"].add(false)
+        } else {
+            try {
+                functionInfo["parameters"].add(Integer.parseInt(parameter))
+            } catch (Exception ignored) {
+                throw new GradleException("Can't parse parameter $parameter")
+            }
+        }
+    }
+    return functionInfo
+}
+
+static def findCommittedFile(String filename, List<Map<String, Object>> commitInfo, Map<String, Integer> fileOccurrenceCount, boolean exactMatch, boolean skipAmbiguousCheck) {
+    // Search
+    Map<String, Object> result = new HashMap<>()
+    String matchedFile = null
+    String matchedHash = null
+    FileStatus matchedFileStatus = FileStatus.UNKNOWN
+    int currentOccurrence = 0
+    boolean foundEarlierOccurrence = false
+    commitInfo.each {
+        if (matchedFile == null) {
+            // Try to match the file in this commit
+            Map<String, FileStatus> files = it["files"]
+            for (key in files.keySet()) {
+                boolean hasMatch = exactMatch ? key.equals(filename) : key.contains(filename)
+                if (hasMatch) {
+                    if (matchedFile != null) {
+                        throw new GradleException("Ambiguous filename, found $matchedFile and $key in the same commit")
+                    }
+                    matchedFile = key
+                    matchedHash = it["hash"]
+                    matchedFileStatus = files[key]
+                    if (skipAmbiguousCheck) {
+                        break
+                    }
+                }
+            }
+
+            // Handle multiple occurrences in multiple commits
+            if (currentOccurrence < fileOccurrenceCount[matchedFile]) {
+                matchedFile = null
+                foundEarlierOccurrence = true
+            }
+            currentOccurrence++
+        } else {
+            Map<String, FileStatus> files = it["files"]
+            for (key in files.keySet()) {
+                boolean hasMatch = exactMatch ? key.equals(filename) : key.contains(filename)
+                if (hasMatch && !matchedFile.equals(key)) {
+                    throw new GradleException("Ambiguous filename, found $matchedFile and $key in a later commit")
+                }
+            }
+        }
+    }
+
+    // Return result
+    if (matchedFile != null) {
+        int extensionIndex = matchedFile.lastIndexOf(".")
+        result["hash"] = matchedHash
+        result["filename"] = matchedFile
+        result["fileStatus"] = matchedFileStatus
+        if (extensionIndex >= 0) {
+            result["extension"] = matchedFile.substring(extensionIndex + 1)
+        } else {
+            result["extension"] = ""
+        }
+    } else if (foundEarlierOccurrence) {
+        throw new GradleException("Too many occurrences of $filename in: " + commitInfo.toString())
+    } else {
+        throw new GradleException("Couldn't find $filename in: " + commitInfo.toString())
+    }
+    return result
+}
+
+
+// --
+// Git operations
+// --
+
+// Collect all remote branches that can be checked out
+static def gatherBranches() {
+    File repositoryFolder = new File("build/$Constants.REPOSITORY_TARGET")
+    def resultLines = "git branch -a".execute([], repositoryFolder).text.split("\n")
+    List<String> branches = new ArrayList<>()
+    resultLines.each { branches.add(it.trim().replace("remotes/origin/", "")) }
+    branches.removeIf { it.startsWith("HEAD") || it.startsWith("*") }
+    return branches.unique()
+}
+
+// Check out a branch
+static def checkoutBranch(List<String> wantBranches, List<String> haveBranches) {
+    // Match for the best branch to check out
+    String branch = wantBranches.find {
+        if (haveBranches.indexOf(it) >= 0) {
+            return true
+        }
+        return false
+    }
+
+    // Check out and pull latest changes
+    File repositoryFolder = new File("build/$Constants.REPOSITORY_TARGET")
+    "git checkout $branch".execute([], repositoryFolder).text
+    "git pull".execute([], repositoryFolder).text
+}
+
+// Obtain commit info, hash and file statuses
+static def getCommitInfo(int start, int count) {
+    File repositoryFolder = new File("build/$Constants.REPOSITORY_TARGET")
+    int totalCount = Integer.parseInt("git rev-list HEAD --count".execute([], repositoryFolder).text.trim())
+    int logSkip = totalCount - (start + count)
+    List<Map<String, Object>> result = []
+    if (logSkip < totalCount) {
+        List<String> log = "git log --skip $logSkip -n $count --reverse --name-status --format=\"%H\"".execute([], repositoryFolder).text.split("\n")
+        Map<String, Object> commit = [:]
+        log.each {
+            if (commit["hash"] == null) {
+                commit["hash"] = it.trim().replaceAll("^\"|\"\$", "")
+                commit["files"] = [:]
+            } else {
+                String line = it.trim()
+                if (line.size() > 1) {
+                    if (line[1].isAllWhitespace()) {
+                        String fileStatus = line[0]
+                        String filename = line.substring(1).trim()
+                        commit["files"][filename] = FileStatus.fromString(fileStatus)
+                    } else {
+                        result.add(commit)
+                        commit = [:]
+                        commit["hash"] = line.replaceAll("^\"|\"\$", "")
+                        commit["files"] = [:]
+                    }
+                }
+            }
+        }
+        if (commit["hash"] != null) {
+            result.add(commit)
+        }
+    }
+    return result
+}
+
+
+// --
+// Git function processing
+// --
+
+static def gitFile(Map<String, Object> functionInfo, List<Map<String, Object>> commitInfo, Map<String, Integer> fileOccurrenceCount) {
+    // Fetch filename and text for the file link
+    String filename
+    String fileText
+    boolean exactMatch = false
+    if (functionInfo["parameters"].size() == 1) {
+        fileText = functionInfo["parameters"][0]
+        filename = functionInfo["parameters"][0]
+    } else if (functionInfo["parameters"].size() == 2 || functionInfo["parameters"].size() == 3) {
+        fileText = functionInfo["parameters"][0]
+        filename = functionInfo["parameters"][1]
+        if (functionInfo["parameters"].size() == 3) {
+            exactMatch = functionInfo["parameters"][2]
+        }
+    } else {
+        throw new GradleException("Invalid parameter count for git_file: " + functionInfo["parameters"])
+    }
+
+    // Generate link
+    Map<String, Object> result = findCommittedFile(filename, commitInfo, fileOccurrenceCount, exactMatch, false)
+    String link = null
+    if (result != null) {
+        String currentHash = result["hash"]
+        String matchedFile = result["filename"]
+        fileOccurrenceCount[matchedFile] = (fileOccurrenceCount[matchedFile] ?: 0) + 1
+        if (result["fileStatus"] == FileStatus.ADDED) {
+            if (Constants.RAW_FILES.contains(result["extension"])) {
+                link = "${Constants.REPOSITORY_RAW_LINK}/$currentHash/$matchedFile"
+            } else {
+                link = "${Constants.REPOSITORY_LINK}/blob/$currentHash/$matchedFile"
+            }
+        } else if (result["fileStatus"] == FileStatus.MODIFIED) {
+            if (Constants.RAW_FILES.contains(result["extension"])) {
+                link = "${Constants.REPOSITORY_RAW_LINK}/$currentHash/$matchedFile"
+            } else {
+                link = "${Constants.REPOSITORY_LINK}/commit/$currentHash#diff-${matchedFile.md5()}"
+            }
+        } else {
+            throw new GradleException("Can't generate link for $matchedFile with status: ${result["fileStatus"]}")
+        }
+    }
+
+    // Return the link
+    if (link == null) {
+        throw new GradleException("Couldn't find $filename in: " + commitInfo.toString())
+    }
+    return "[$fileText](${link.replace("+", "%2B")})"
+}
+
+static def gitFileMulti(Map<String, Object> functionInfo, List<Map<String, Object>> commitInfo, Map<String, Integer> fileOccurrenceCount) {
+    // Fetch iOS and Android filename for the file links
+    String iosFilename
+    String androidFilename
+    if (functionInfo["parameters"].size() == 1) {
+        iosFilename = functionInfo["parameters"][0] + ".swift"
+        androidFilename = functionInfo["parameters"][0] + ".kt"
+    } else if (functionInfo["parameters"].size() == 2) {
+        iosFilename = functionInfo["parameters"][0]
+        androidFilename = functionInfo["parameters"][1]
+    } else {
+        throw new GradleException("Invalid parameter count for git_file_multi: " + functionInfo["parameters"])
+    }
+
+    // Generate iOS link
+    Map<String, Object> result = findCommittedFile(iosFilename, commitInfo, fileOccurrenceCount, false, false)
+    String iosLink = null
+    if (result != null) {
+        String currentHash = result["hash"]
+        String matchedFile = result["filename"]
+        fileOccurrenceCount[matchedFile] = (fileOccurrenceCount[matchedFile] ?: 0) + 1
+        if (result["fileStatus"] == FileStatus.ADDED) {
+            iosLink = "${Constants.REPOSITORY_LINK}/blob/$currentHash/$matchedFile"
+        } else if (result["fileStatus"] == FileStatus.MODIFIED) {
+            iosLink = "${Constants.REPOSITORY_LINK}/commit/$currentHash#diff-${matchedFile.md5()}"
+        } else {
+            throw new GradleException("Can't generate link for $matchedFile with status: ${result["fileStatus"]}")
+        }
+    }
+
+    // Generate Android link
+    result = findCommittedFile(androidFilename, commitInfo, fileOccurrenceCount, false, false)
+    String androidLink = null
+    if (result != null) {
+        String currentHash = result["hash"]
+        String matchedFile = result["filename"]
+        fileOccurrenceCount[matchedFile] = (fileOccurrenceCount[matchedFile] ?: 0) + 1
+        if (result["fileStatus"] == FileStatus.ADDED) {
+            androidLink = "${Constants.REPOSITORY_LINK}/blob/$currentHash/$matchedFile"
+        } else if (result["fileStatus"] == FileStatus.MODIFIED) {
+            androidLink = "${Constants.REPOSITORY_LINK}/commit/$currentHash#diff-${matchedFile.md5()}"
+        } else {
+            throw new GradleException("Can't generate link for $matchedFile with status: ${result["fileStatus"]}")
+        }
+    }
+
+    // Return the link
+    if (iosLink == null) {
+        throw new GradleException("Couldn't find $iosFilename in: " + commitInfo.toString())
+    }
+    if (androidLink == null) {
+        throw new GradleException("Couldn't find $androidFilename in: " + commitInfo.toString())
+    }
+    return "([iOS](${iosLink.replace("+", "%2B")}) / [Android](${androidLink.replace("+", "%2B")}))"
+}
+
+static def gitFolder(Map<String, Object> functionInfo, List<Map<String, Object>> commitInfo, Map<String, Integer> fileOccurrenceCount) {
+    // Fetch folder and text for the folder link
+    String folderText
+    String folderName
+    if (functionInfo["parameters"].size() == 1) {
+        folderText = functionInfo["parameters"][0]
+        folderName = functionInfo["parameters"][0]
+    } else if (functionInfo["parameters"].size() == 2) {
+        folderText = functionInfo["parameters"][0]
+        folderName = functionInfo["parameters"][1]
+    } else {
+        throw new GradleException("Invalid parameter count for git_folder: " + functionInfo["parameters"])
+    }
+
+    // Generate link
+    Map<String, Object> result = findCommittedFile(folderName, commitInfo, fileOccurrenceCount, false, true)
+    String link = null
+    if (result != null) {
+        String currentHash = result["hash"]
+        String matchedFolder = result["filename"]
+        int folderIndex = matchedFolder.indexOf(folderName)
+        matchedFolder = matchedFolder.substring(0, folderIndex + folderName.size())
+        fileOccurrenceCount[matchedFolder] = (fileOccurrenceCount[matchedFolder] ?: 0) + 1
+        if (result["fileStatus"] == FileStatus.ADDED || result["fileStatus"] == FileStatus.MODIFIED) {
+            link = "${Constants.REPOSITORY_LINK}/tree/$currentHash/$matchedFolder"
+        } else {
+            throw new GradleException("Can't generate link for $matchedFolder with status: ${result["fileStatus"]}")
+        }
+    }
+
+    // Return the link
+    if (link == null) {
+        throw new GradleException("Couldn't find $folderName in: " + commitInfo.toString())
+    }
+    return "[$folderText](${link.replace("+", "%2B")})"
+}
+
+static def gitZip(Map<String, Object> functionInfo, List<Map<String, Object>> commitInfo, Map<String, Integer> fileOccurrenceCount) {
+    // Fetch folder and text for the folder link
+    String zipText
+    String filename
+    String folderName
+    if (functionInfo["parameters"].size() >= 4) {
+        zipText = functionInfo["parameters"][0]
+        filename = functionInfo["parameters"][1]
+        folderName = functionInfo["parameters"][2]
+    } else if (functionInfo["parameters"].size() == 3) {
+        throw new GradleException("Invalid parameters for git_zip, should have at least one file specified: " + functionInfo["parameters"])
+    } else {
+        throw new GradleException("Invalid parameter count for git_zip: " + functionInfo["parameters"])
+    }
+
+    // Generate link
+    Map<String, Object> result = findCommittedFile(folderName, commitInfo, fileOccurrenceCount, false, true)
+    String link = null
+    if (result != null) {
+        String currentHash = result["hash"]
+        String matchedFolder = result["filename"]
+        int folderIndex = matchedFolder.indexOf(folderName)
+        matchedFolder = matchedFolder.substring(0, folderIndex + folderName.size())
+        fileOccurrenceCount[matchedFolder] = (fileOccurrenceCount[matchedFolder] ?: 0) + 1
+        if (result["fileStatus"] == FileStatus.ADDED || result["fileStatus"] == FileStatus.MODIFIED) {
+            String folderLink = URLEncoder.encode("${Constants.REPOSITORY_RAW_LINK}/$currentHash/$matchedFolder", "UTF-8")
+            List<String> fileLinks = []
+            for (i in 3..<functionInfo["parameters"].size()) {
+                fileLinks.add(URLEncoder.encode(functionInfo["parameters"][i], "UTF-8"))
+            }
+            link = "${Constants.TOOL_GENERATE_ZIP_LINK}?filename=${URLEncoder.encode(filename, 'UTF-8')}&folder=$folderLink&files=${fileLinks.join(",")}"
+        } else {
+            throw new GradleException("Can't generate link for $matchedFolder with status: ${result["fileStatus"]}")
+        }
+    }
+
+    // Return the link
+    if (link == null) {
+        throw new GradleException("Couldn't find $folderName in: " + commitInfo.toString())
+    }
+    return "[$zipText]($link)"
+}
+
+
+// --
+// Main template processor
+// --
+
+// Read the template file in lines
+static def readTemplateFile(String filename) {
+    Map<String, Object> fileInfo = [:]
+    File file = new File("templates/$filename")
+    fileInfo["lines"] = file.readLines()
+    return fileInfo
+}
+
+// Read commit info from the template file
+static def readCommitInfo(Map<String, Object> fileInfo) {
+    List<Integer> removeLineIndices = []
+    fileInfo["lines"].eachWithIndex { it, index ->
+        String line = it
+        Map<String, Object> functionInfo = findGitFunction(line)
+        if (functionInfo != null) {
+            String function = functionInfo["function"]
+            if (function.equals("git_branches") || function.equals("git_skip_commits")) {
+                if (line.indexOf(functionInfo["pattern"]) != 0 || line.trim().size() != functionInfo["pattern"].size()) {
+                    throw new GradleException("!!$function should be correctly formatted and take an entire line")
+                }
+                if (function.equals("git_branches")) {
+                    fileInfo["gitBranches"] = functionInfo["parameters"]
+                } else if (function.equals("git_skip_commits")) {
+                    fileInfo["skipCommits"] = functionInfo["parameters"][0]
+                }
+                removeLineIndices.add(index)
+            }
+        }
+    }
+    removeLineIndices.reverse().each {
+        fileInfo["lines"].remove(it)
+    }
+}
+
+// Split template into blocks by git reference markers
+static def splitTemplateBlocks(Map<String, Object> fileInfo) {
+    List<String> currentLines = []
+    fileInfo["blocks"] = []
+    fileInfo["lines"].each {
+        String line = it
+        if (line.contains("!!git_refs")) {
+            Map<String, Object> functionInfo = findGitFunction(line)
+            if (line.indexOf(functionInfo["pattern"]) != 0 || line.trim().size() != functionInfo["pattern"].size()) {
+                throw new GradleException("!!git_refs should be correctly formatted and take an entire line")
+            }
+            fileInfo["blocks"].add(["lines": currentLines, "gitRefs": functionInfo["parameters"][0], "skipRefs": functionInfo["parameters"][1] ?: 0])
+            currentLines = []
+        } else {
+            currentLines.add(it)
+        }
+    }
+    if (currentLines.size() > 0) {
+        fileInfo["blocks"].add(["lines": currentLines, "gitRefs": 0, "skipRefs": 0])
+    }
+}
+
+// Process a template block
+static def processTemplateBlock(Map<String, Object> block, List<String> processedLines, List<Map<String, Object>> commitInfo) {
+    List<String> lines = block["lines"]
+    Map<String, Integer> fileOccurrenceCount = new HashMap<>()
+    trimEmptyLines(lines)
+    lines.each {
+        String line = it
+        for (i in 0..<1000) {
+            Map<String, Object> functionInfo = findGitFunction(line)
+            if (functionInfo != null) {
+                String function = functionInfo["function"]
+                String functionResult
+                switch (function) {
+                    case "git_file":
+                        functionResult = gitFile(functionInfo, commitInfo, fileOccurrenceCount)
+                        break
+                    case "git_file_multi":
+                        functionResult = gitFileMulti(functionInfo, commitInfo, fileOccurrenceCount)
+                        break
+                    case "git_folder":
+                        functionResult = gitFolder(functionInfo, commitInfo, fileOccurrenceCount)
+                        break
+                    case "git_zip":
+                        functionResult = gitZip(functionInfo, commitInfo, fileOccurrenceCount)
+                        break
+                    default:
+                        throw new GradleException("Git function not recognized: $function")
+                }
+                line = line.replace(functionInfo["pattern"], functionResult)
+            } else {
+                break
+            }
+            if (i >= 999) {
+                throw new GradleException("Too many iterations on finding git functions, aborting script")
+            }
+        }
+        processedLines.add(line)
+    }
+    if (commitInfo.size() > 0) {
+        String referenceLine = commitInfo.size() > 1 ? "###### GIT references: " : "###### GIT reference: "
+        commitInfo.eachWithIndex { commitEntry, index ->
+            String hash = commitEntry["hash"]
+            if (index > 0) {
+                referenceLine += index < commitInfo.size() - 1 ? ", " : " and "
+            }
+            referenceLine += "[${hash.substring(0, 7)}](${Constants.REPOSITORY_LINK}/commit/$hash)"
+        }
+        processedLines.add("")
+        processedLines.add(referenceLine)
+    }
+}
+
+// Process a single template file
+static def processTemplateFile(String filename, List<String> branches, int commitIndex) {
+    // Read file information
+    println "Processing file: $filename"
+    Map<String, Object> fileInfo = readTemplateFile(filename)
+    readCommitInfo(fileInfo)
+    splitTemplateBlocks(fileInfo)
+    commitIndex += fileInfo["skipCommits"] ?: 0
+
+    // Check out branch and get commit information
+    checkoutBranch(fileInfo["gitBranches"] ?: ["develop"], branches)
+    List<Map<String, Object>> commitInfo = getCommitInfo(commitIndex, fileInfo["blocks"].sum { return (it["gitRefs"] ?: 0) + (it["skipRefs"] ?: 0) } )
+
+    // Process blocks and build up the lines for output
+    List<String> processedLines = []
+    int blockCommitOffset = 0
+    fileInfo["blocks"].each {
+        int gitRefs = it["gitRefs"]
+        int skipRefs = it["skipRefs"]
+        int totalRefOffset = gitRefs + skipRefs
+        if (processedLines.size() > 0) {
+            processedLines.add("")
+        }
+        processTemplateBlock(it, processedLines, commitInfo.subList(blockCommitOffset, blockCommitOffset + gitRefs))
+        blockCommitOffset += totalRefOffset
+        commitIndex += totalRefOffset
+    }
+
+    // Safety check for any mistyped tokens
+    processedLines.each {
+        if (it.contains("!!")) {
+            throw new GradleException("Remaining function marker found, check for typos on: $it")
+        }
+    }
+
+    // Save file and return commit index
+    File saveFile = new File("build/outputs/${filename.replace(".mdt", ".md")}")
+    saveFile.write(processedLines.join("\n"))
+    return commitIndex
+}
+
+// Process all templates
+task processTemplates {
+    dependsOn updateRepository
+    doLast {
+        int commitIndex = 0
+        List<String> files = gatherVersionTemplates()
+        List<String> branches = gatherBranches()
+        files.each { commitIndex = processTemplateFile(it, branches, commitIndex) }
+    }
+}

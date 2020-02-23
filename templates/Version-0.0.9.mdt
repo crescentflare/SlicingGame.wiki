@@ -1,0 +1,67 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Adding page modules
+
+In the previous version we've added an alert popup when the level is complete. In the future we need more logic like this which may grow the page activity and view controller to a massive size. To prevent that, we're going to move logic like this into modules. Additionally, we'll add the ability to reset the game by pressing a button.
+
+
+## Creating the first module
+
+### Adding an alert module
+
+A module is basically a small piece of a view controller or activity. To make it behave the same way we're going to add lifecycle events and a handler for our own app events. This will be defined in a page module !!git_file("protocol", "PageModule.swift") or !!git_file("interface", "PageModule.kt"). The module also defines a filter for which type of app event it wants to receive.
+
+We're now ready to add the alert module !!git_file_multi("AlertModule"). It's important to mention that it can't just show a popup when it receives an alert event. For example, an Android app may crash if a popup is shown when the app is inactive. To solve that it keeps track if the module is active and has a queue to store alert events. It also prevents multiple alert popups from showing up simultaneously.
+
+The alert module is done and can be integrated into the !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity"). It handles an array of generic page modules so we're flexible for the future. We'll also add localization support to the alert module !!git_file_multi("AlertModule") to improve it a bit. Also add some new strings to the !!git_file("strings.xml") and !!git_file("Localizable.strings") files together with updating our !!git_file("page json", "game.json") file to test it out.
+
+!!git_refs(3)
+
+### Defining modules in the page json file
+
+Right now the module is manually added in the page activity or view controller, but we can go even further and specify them in our page json file using JSON inflator. We'll start by adding a new type of inflatable to our inflator registry !!git_file_multi("Inflators"). Then we can add inflatable support to our alert module !!git_file_multi("AlertModule") and register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate").
+
+To fetch the modules from our page json we need to extend our page object !!git_file_multi("Page"). We can then integrate it in the !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity"). The modules are created just after inflating the view and can be recycled if the page reloads. Let's also create a new !!git_file("module json schema", "schema_module.json") and adjust our !!git_file("page schema", "schema_page.json"). Now we just have to change our !!git_file("page json", "game.json") file to make it all work. 
+
+!!git_refs(2, 1)
+&nbsp;
+
+![](images/0.0.9/module_event_system.png)
+
+###### (Shows how events, modules and components interact with each other)
+
+
+## Resetting the game
+
+### Adding an image button component
+
+Before adding the component we need an icon. Like before, the source is a !!git_file("sketch file", "icons.sketch") in which more icons will be added in the future. The exported versions can be downloaded as a zip file (!!git_zip("iOS", "icon_game_restart.zip", "Assets.xcassets", "icon_game_restart.imageset/Contents.json", "icon_game_restart.imageset/icon_game_restart.pdf") / !!git_zip("Android", "icon_game_restart.zip", "src/main/res", "drawable-mdpi/icon_game_restart.png", "drawable-hdpi/icon_game_restart.png", "drawable-xhdpi/icon_game_restart.png", "drawable-xxhdpi/icon_game_restart.png", "drawable-xxxhdpi/icon_game_restart.png")). Place them in your drawable folders for Android and asset catalog for iOS. Because the icon is simple, we can use a PDF file on iOS so it can scale to any size while keeping its quality.  
+
+Let's now add the image button component itself !!git_file_multi("ImageButtonView"). Right now it's a simple duplicate of our existing image component but contains logic for touch interaction and support for app events. Unlike Android, the UIView objects on iOS don't have support for highlighted and disabled states (these are defined in UIControl). We're going to add a new !!git_file("component type protocol", "ControlComponent.swift") specifically for iOS to fix that.
+
+To test our new component we need to register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate") as well as adding it to our !!git_file("viewlet schema", "schema_viewlet"). Then we can add as an overlay button in the !!git_file("page json", "game.json") file. For now it shows a popup to remember us that we need to implement some logic :)
+
+!!git_refs(2)
+
+### Implementing image button states
+
+To have a good user experience, buttons usually have different images for their different states (like highlighted and disabled). We'd like to add that functionality to our own component as well. We'll start by adding a separate object to hold our state images. For iOS we'll create a custom !!git_file("ComponentStateImage") object and for Android a custom !!git_file("drawable", "ComponentStateDrawable"). For Android we could have a used a [StateListDrawable](https://developer.android.com/reference/android/graphics/drawable/StateListDrawable), but we can't change state images that easily on those.
+
+Support for different states can now be implemented in our image button component !!git_file_multi("ImageButtonView"). Like with the image view, all images can be loaded from the app itself or online. Add the new source properties to the !!git_file("viewlet schema", "schema_viewlet") as well.
+
+As an alternative to using separate state images, we can also colorize them (which works great for single color images like icons). Begin by adding colorization support to the object that holds our state images !!git_file_multi("ComponentStateImage", "ComponentStateDrawable") and implement it in the image button !!git_file_multi("ImageButtonView"). Add the new colorization properties to the !!git_file("viewlet schema", "schema_viewlet") as well. We can now test it out by changing the !!git_file("page json", "game.json").
+
+Let's add one final improvement to the component. We'd like to disable it automatically if there is no app event linked to it. In case we'd forget to set this property, we can easily detect it by looking at the button. Add this logic to the component !!git_file_multi("ImageButtonView").
+
+!!git_refs(3)
+
+### Adding a reset game event
+
+It's time to implement the game reset logic when pressing the button. For that we need a new module specifically made to handle game events. That module also needs to have access to the game container component to reset the slices. To link these together we plan on setting a ref ID on the game container and define the same ref ID in the game module. The game module needs to look up this reference, so let's add a binder as a public property in the !!git_file("activity", "PageActivity") and !!git_file("view controller", "PageViewController").
+
+Now we can add the game module !!git_file_multi("GameModule") itself. During inflation it will try to link the game container through the parent which is always the activity or view controller. It listens for the game://reset event and then clears the slices. Don't forget to register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate"). Also add it to the !!git_file("module schema", "schema_module").
+
+With all preparations done, we can do the final integration. Update the !!git_file("page json", "game.json") file by adding the module and set up the reference to the game container. Now we're finally able to keep testing our game without restarting the whole application.
+
+!!git_refs(1, 1)

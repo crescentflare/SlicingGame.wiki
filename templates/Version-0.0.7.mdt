@@ -1,0 +1,53 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Adding player interaction
+
+So far we've been only focusing on the game components and the framework which doesn't give us an idea on how the game will feel like when it's actually played. So we're going ahead and add some interaction to our components.
+
+
+## Slice interaction
+
+### Adding a game container
+
+Before adding the game container component we're going to take a look again at our level canvas component. The idea is to make it scale according to its aspect ratio, which is determined by the canvas width and height. We can take a similar approach to how the aspect fit setting works for the image component. It will try to scale up the component based on its available width and height and if there is any remaining space, it will center the content within its frame.
+
+To get this all to work we'll add some custom size measuring to the level canvas component !!git_file_multi("LevelCanvasView"). We also like to add some padding of 8 points around the canvas, so let's add that to the !!git_file("app dimensions", "AppDimensions") and !!git_file("dimens.xml") files. Now we can start testing the level canvas with a different size by changing our !!git_file("page json", "game.json") file.
+
+With that all working, we can start on our game container component !!git_file_multi("GameContainerView"). For now it's just a replacement for the frame container, but further on we'll implement the slicing interaction in there. Register it in the !!git_file("app delegate", "AppDelegate"), !!git_file("base application", "BaseApplication") and !!git_file("viewlet schema", "schema_viewlet"). Adjust the !!git_file("json page", "game.json") to try it out.
+
+!!git_refs(2)
+&nbsp;
+
+![](images/0.0.7/layout_standard_phone.png)&nbsp;![](images/0.0.7/layout_lengthy_phone.png)&nbsp;![](images/0.0.7/layout_tablet.png)
+
+###### (The level will always fit, no matter what screen size)
+
+### Handling touches
+
+To give the best user experience, we'd like to handle touches on the whole game container rather than just the level canvas. With the start and end point of the touch we can create a slice vector which is then converted to match the position and size of the level canvas. Let's extend the vector object !!git_file_multi("Vector") to handle the conversion. To keep things simple, we'll ignore multi-touch and only handle one touch at a time.
+
+After extending the vector class we can add the touch handlers on our game container !!git_file_multi("GameContainerView"). When testing the slices, you'll notice that they only work when swiping from the level canvas edges. Let's take the time to add some improvements.
+
+The first improvement is to extend the slice vector to reach edges of the level canvas. The player only has to swipe a small amount to make a slice. The other improvement is that the slice will only be applied when swiping past a certain distance. This way the player can cancel a slice by swiping back to the starting point. Let's add these improvements to the vector object !!git_file_multi("Vector") and the game container !!git_file_multi("GameContainerView").
+
+!!git_refs(2)
+
+### Visualizing the slice
+
+To make accurate slices we'll need another improvement. We're going to show a dashed line while the player swipes over the screen. First we'll need to define the dimensions !!git_file_multi("AppDimensions", "dimens.xml") such as line thickness and line dash distance. Then we can implement the slice preview component !!git_file_multi("SlicePreviewView") and register it in the !!git_file("base application", "BaseApplication"), !!git_file("app delegate", "AppDelegate") and !!git_file("viewlet schema", "schema_viewlet").
+
+The component is now ready to be integrated in the game container. Before we start, let's define a color to use during the swipe as well as a separate color for the actual slice (that stretches to the edges of the screen) in our !!git_file("UIColor extension", "UIColor+AppColors") and !!git_file("colors.xml") file. Now we can finalize the integration in the game container component !!git_file_multi("GameContainerView"). This is the first step to what will become a playable game :)
+
+!!git_refs(2, 1)
+
+
+## Adding a background
+
+### Creating the level component
+
+We will create a level component !!git_file_multi("LevelView") to hold our background image which is then covered by the level canvas component (until it's sliced away). Properties to configure the level canvas component are implemented in there as well as measuring the size of the view. Register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate").
+
+With the component ready, we can integrate it in our game container !!git_file_multi("GameContainerView"). Also add the component and the new background image property to the !!git_file("viewlet schema", "schema_viewlet"). Now we can add our starry night background in the !!git_file("json page", "game.json") file. With that, we've just added a bit more fun to the game :)
+
+!!git_refs(2, 1)

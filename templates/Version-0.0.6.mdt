@@ -1,0 +1,74 @@
+!!git_branches("develop")
+!!git_skip_commits(3)
+
+# Adding an image component
+
+Sooner or later we'll need to display images to spice up our game. Let's create an image component so we can load and add them to our layouts. We'll be supporting internal and online images.
+
+
+## Loading internal images
+
+### Using an image source for loading
+
+Android and iOS have different ways to load an image. Also we need support for online images in the future. Let's unify that by creating an image source !!git_file_multi("ImageSource") object. We begin by supporting just one type: an internal image in the asset catalog for iOS and a drawable resource on Android.
+
+To create the image source we can specify the location like a URL: app://internal_image. This will translate to UIImage(named: "internal_image") on iOS or R.drawable.internal_image on Android. Alternatively we can create it through a dictionary (iOS) or map (Android) containing a type and name value. In the example above, the type would be **app** and the name would be **internal_image**.
+
+!!git_refs(1)
+
+### Creating the component
+
+Now we're ready to add the component. As before, we need the component itself !!git_file_multi("ImageView"), a registration in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate") as well as a !!git_file("viewlet schema", "schema_viewlet") update. With all of this done, we're ready to show an image.
+
+The image that we will show is a background that could be revealed after slicing away the level. We'll use a !!git_file("sketch file", "starry_night.sketch") as the source image. It can be exported to images for the asset catalog and drawable folders. For Android browse and download the drawable folders from github !!git_folder("here", "src/main/res"). For iOS download the imageset (also) from github !!git_folder("here", "background_level_starry_night.imageset"). Alternatively you can download them as a zip file (!!git_zip("iOS", "background_level_starry_night.zip", "Assets.xcassets", "background_level_starry_night.imageset/Contents.json", "background_level_starry_night.imageset/background_level_starry_night@2x.png", "background_level_starry_night.imageset/background_level_starry_night@3x.png") / !!git_zip("Android", "background_level_starry_night.zip", "src/main/res", "drawable-mdpi/background_level_starry_night.png", "drawable-hdpi/background_level_starry_night.png", "drawable-xhdpi/background_level_starry_night.png", "drawable-xxhdpi/background_level_starry_night.png", "drawable-xxxhdpi/background_level_starry_night.png")). 
+
+After adding all the assets to our projects we'll modify the !!git_file("page json", "game.json") file to remove the level canvas components and test the new image component. If everything went correctly you should see a nice starry background with a moon.
+
+!!git_refs(3)
+
+### Stretching the image
+
+After making the changes above there is still something we need to fix. Right now the image is shown differently on Android (where it shows 2 white borders next to the image) than on iOS (where it stretches the images without taking the aspect ratio into account). We'll add a property to our image component !!git_file_multi("ImageView") to specify how we want to stretch the image. This will also be added to our !!git_file("viewlet schema", "schema_viewlet").
+
+There are four ways on how we can stretch our image:<br/>
+**None**: just center the image without any stretching (the size of the component is ignored)<br/>
+**Fill**: fill the entire component with the image, ignoring the aspect ratio<br/>
+**Aspect fit**: stretch the image by keeping its aspect ratio and make sure the whole image is shown (there could be some remaining space in the component that is not filled by the image)<br/>
+**Aspect crop**: stretch the image by keeping its aspect ratio and make sure the whole component is filled with the image (some parts of the image may go beyond the bounds of the view and will be cropped)<br/>
+
+Apply the stretch setting in the !!git_file("page json", "game.json") file, so both iOS and Android will look the same.
+
+!!git_refs(1, 1)
+&nbsp;
+
+![](images/0.0.6/background_level_starry_night.png)
+
+###### Our background image
+
+
+## Loading images online
+
+### Integrating an image loader
+
+To make online loading a lot easier we're going to use the [AlamofireImage](https://github.com/Alamofire/AlamofireImage) and [Glide](https://github.com/bumptech/glide) libraries on iOS and Android. Let's add them to !!git_file("build.gradle") and the !!git_file("pod file", "slicing-ios/Podfile", true). Don't forget to run **pod install** afterwards.
+
+Because online images may take a while to load, we need to change our image source !!git_file_multi("ImageSource") to load the image asynchronously. Otherwise no user interaction would be possible while the assets are loaded online. As a result, the image view !!git_file_multi("ImageView") also needs to be updated. Take note of the additional check in the callback method, it could happen that the source property is changed while an image is still loading.
+
+With all preparations being done, we can now extend our image source !!git_file_multi("ImageSource") to load some online images. It can recognize the loading method (online or offline) based on the image source URL. Give it a try by changing the page json file and replacing app://background_level_starry_night with the URL of an online image, like this nice picture of [Saturn](https://hubblesite.org/uploads/image/display_image/4565/STSCI-H-p1943a-d-1280x720.png).
+
+!!git_refs(3)
+
+### Scaling online images
+
+Usually the image loading libraries will automatically scale images based on the size of the view, but we like to add a bit more control in our component. We can add additional properties to our image source !!git_file_multi("ImageSource") by adding support for extra parameters. When using an URL to specify the source, the parameters need to be URL encoded. Let's add a string extension !!git_file_multi("String+URLCoding", "StringURLCoding") to handle this.
+
+We will support three parameters to control scaling:<br/>
+**Force width**: scale the image to this width<br/>
+**Force height**: scale the image to this height<br/>
+**Density**: the online image has this density, scale up or down depending on the density of the device<br/>
+
+If force width is specified and force height isn't (or the other way around), the image is scaled by keeping its aspect ratio. The width and height properties are dimension units and can be specified in several ways (like 100px, 50dp or just 50), just like viewlet properties.
+
+To implement this, we're going to add some calculated properties to the image source !!git_file_multi("ImageSource") that can obtain these values from the parameters. Both Glide and AlamofireImage support a custom image transformer which is used to handle our scaling logic. Let's finalize this feature by adding it to the !!git_file("viewlet schema", "schema_viewlet").
+
+!!git_refs(3, 1)

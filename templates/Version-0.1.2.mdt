@@ -1,0 +1,61 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Implementing a sprite layer
+
+The obstacle sprites, unlike most components, will move around continuously. We need to change our approach a bit on how we're going to implement them. Creating a view for each object would require a layout pass for every frame of movement, which is too expensive.
+ 
+For the best performance, we could use a graphic library like [Metal](https://developer.apple.com/metal) or [OpenGL](https://developer.android.com/guide/topics/graphics/opengl). However, our game won't feature that many moving objects or special effects. Using [Core Graphics](https://developer.apple.com/documentation/coregraphics) on iOS and a [view canvas](https://developer.android.com/reference/android/graphics/Canvas) on Android for custom drawing could be good enough for our game. Let's see how far that will take us.
+
+
+## Drawing sprites
+
+### Adding a sprite container component
+
+The idea is to create a container that will hold our sprite objects, which will then defer the actual drawing to the sprites themselves. Let's begin by adding the sprite container component !!git_file_multi("SpriteContainerView") and then add the actual sprite itself !!git_file_multi("Sprite"). These components start simple, the container manually adds one sprite which draws a black square.
+
+Let's now make the component visible. Register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate") and also add it to the !!git_file("viewlet schema", "schema_viewlet"). Then temporarily remove the game container from the !!git_file("page json", "game.json") file and replace it with our new component. Now we'll have full focus on this new component without being distracted by the other things that we've made before.
+
+!!git_refs(1)
+
+### Scaling the sprite container
+
+Right now the sprite container is square, but we want it to be the same size as the level canvas. Let's take the same approach we took there and add some custom layout measuring to the component !!git_file_multi("SpriteContainerView"). Just like the level canvas, it needs an additional width and height property to make this work. Let's add these to the !!git_file("viewlet schema", "schema_viewlet"). Make the final adjustment in the !!git_file("page json", "game.json") file.
+
+The container now scales properly, but the sprites themselves are unaffected. To fix that, the sprite drawing coordinates need to match the grid sizes of the container. We'd like to keep this complexity outside of our sprite object, so let's create a sprite canvas !!git_file_multi("SpriteCanvas") to handle the scaling and drawing. This object will be created in the sprite container !!git_file_multi("SpriteContainerView") and sent to the sprite !!git_file_multi("Sprite") for drawing itself.
+
+!!git_refs(2)
+
+### Loading sprites from JSON
+
+Currently we can place a sprite container in the layout and show a single sprite, but we'd like to be able to make this more dynamic and add more sprites. For that we have to turn the single sprite into an array and add functionality to the container to add more sprites as well as being able to load them from the page json file.
+
+Let's go ahead and start by adjusting the sprite container component !!git_file_multi("SpriteContainerView"). After that, add the new sprite properties to the !!git_file("viewlet schema", "schema_viewlet"). Now we can add a couple of sprites to the !!git_file("page json", "game.json") file and test if everything works as expected.
+
+!!git_refs(1, 1)
+
+
+## Moving sprites
+
+### Basic sprite movement
+
+We can draw sprites now, but we'd like to make them move as well. How it usually works in games is that there is a timer that signals all objects to move. We're going for a similar implementation. Each sprite gets an update callback which we'd like to trigger 60 times per second to make it look smooth. We begin by moving them in a random direction, and make them bounce back if they hit a level boundary.
+
+Start by adding the update callback to the sprite component !!git_file_multi("Sprite"). We also need to extend the vector object !!git_file_multi("Vector") so it can convert a random angle into movement along the x/y axis. If it gets past a level boundary the movement is simply reversed. For now it's a simple system which we'll expand upon once we start with collision detection later.
+
+The sprites won't move yet until we make the final change in the sprite container component !!git_file_multi("SpriteContainerView"). The idea is that after each draw cycle it triggers an event to update the sprites (with a simple delay to spare the battery of the device). Then after each update it signals the view to draw itself again. They will keep triggering each other unless the view is paused or destroyed (because drawing only occurs when the view is visible).
+
+!!git_refs(1)
+&nbsp;
+
+![](images/0.1.2/sprite_update_loop.png)
+
+###### (Shows the loop of updating and redrawing sprites)
+
+### Increasing movement time accuracy
+
+The sprite movement works but the timing mechanism isn't very accurate. Now it assumes that there are always 10 milliseconds between each update call. In reality, time gets spent on the drawing itself and other things the device has to do. Also the DispatchQueue async call or the Coroutine delay call may spent more time then requested. To solve that we need to keep track of the time difference between each update call.
+
+Let's make our final changes to the sprite container component !!git_file_multi("SpriteContainerView"). It will keep track of the time difference and also has an fps setting to indicate how smooth we want our sprites to move (add this to the !!git_file("viewlet schema", "schema_viewlet") as well). Additionally it keeps track of the time accuracy of the DispatchQueue or Coroutine methods and applies some correction when needed.
+
+!!git_refs(1, 1)

@@ -1,0 +1,56 @@
+# Completing a level with events
+
+Currently all basic slicing mechanics are in place, but they need some improvement. We're going to add an indicator so the player can see how much percent of the level has been cleared. Also we'll add an event system to trigger a popup when the level has been completed.
+
+
+## Showing the clear rate
+
+### Adding a clear indicator
+
+To show how much percent of the level has been sliced away and how much is still needed, we're going to add a text view just below the level. We need to add it to the level component ([iOS](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-a91b17e6bd58da33ebc13164cbe2d6e0) / [Android](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-8c8c00ef2d5960cedc4495631dfc35b0)) because we want to include it in the layout size measurement of the view. That way, the level itself together with the text view will always fit within the game container.
+
+Because the level is not just the canvas anymore, the conversion of the slicing vector from screen space to level canvas space needs to be adjusted as well. Update the game container component ([iOS](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-fff57f2cc77d41eb262ea97f1115bf8c) / [Android](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-d2afad1501c1ac99238900d13c539b7b)) to fix this. These components also have a new property now to specify how much percent needs to be sliced away to complete the level. Add it to the [viewlet schema](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-e73646e22a7182478299b5aa788102ed) and try it out by changing the [page json](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727#diff-144cae41bedc8dbb6a562ad5e6b2e356).
+
+The next step is to update the clear indicator while the slices are being made. For this we need a formula (explained [here](https://www.mathopenref.com/coordpolygonarea.html)) which can calculate the surface area of the sliced level canvas. Fortunately, it's a formula that can be easily implemented in our polygon object ([iOS](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-9687ce17b214df89193819bc8b2fea26) / [Android](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-b4b9126cfe37ea77a82802f9cdca6adb)). Now let's hook it up to our level canvas ([iOS](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-1a819827fa1357a7caec1ee2519447ef) / [Android](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-9f0d0a9bc16da4ae634696aff1dc8fd2)) and level components ([iOS](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-a91b17e6bd58da33ebc13164cbe2d6e0) / [Android](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f#diff-8c8c00ef2d5960cedc4495631dfc35b0)) to finish the implementation of our clear rate indicator.
+
+###### GIT references: [f9ddbe5](https://github.com/crescentflare/SlicingGame/commit/f9ddbe54836c21a4dba7a4909db8734d4d084727) and [5d86dda](https://github.com/crescentflare/SlicingGame/commit/5d86ddad9c259eca5d6a8a6c7f7bf9f1fca9229f)
+
+### Some additional slicing improvements
+
+The first improvement is an important one. Now the sliced away area depends on the direction of the slice which isn't very intuitive for the player. We're going to improve it by always removing the smallest part of the slice. With the new formula of the polygon object we can easily check that now. The idea is to compare the clear rate of the slice vector against the rate of the vector in reverse. Implement it in the level canvas ([iOS](https://github.com/crescentflare/SlicingGame/commit/1b2836f48700f159064001e5f31dbc7218d0be7f#diff-1a819827fa1357a7caec1ee2519447ef) / [Android](https://github.com/crescentflare/SlicingGame/commit/1b2836f48700f159064001e5f31dbc7218d0be7f#diff-9f0d0a9bc16da4ae634696aff1dc8fd2)) and level component ([iOS](https://github.com/crescentflare/SlicingGame/commit/1b2836f48700f159064001e5f31dbc7218d0be7f#diff-a91b17e6bd58da33ebc13164cbe2d6e0) / [Android](https://github.com/crescentflare/SlicingGame/commit/1b2836f48700f159064001e5f31dbc7218d0be7f#diff-8c8c00ef2d5960cedc4495631dfc35b0)).
+
+We're also going to improve the game by clearing the entire level canvas when the required clear rate has been reached as well disabling the slice interaction after that. Let's add the clear check to the level component ([iOS](https://github.com/crescentflare/SlicingGame/commit/58e41b5ebc021609434828b9d24a1be9d7848afb#diff-a91b17e6bd58da33ebc13164cbe2d6e0) / [Android](https://github.com/crescentflare/SlicingGame/commit/58e41b5ebc021609434828b9d24a1be9d7848afb#diff-8c8c00ef2d5960cedc4495631dfc35b0)) and the interaction check in the game container ([iOS](https://github.com/crescentflare/SlicingGame/commit/58e41b5ebc021609434828b9d24a1be9d7848afb#diff-fff57f2cc77d41eb262ea97f1115bf8c) / [Android](https://github.com/crescentflare/SlicingGame/commit/58e41b5ebc021609434828b9d24a1be9d7848afb#diff-d2afad1501c1ac99238900d13c539b7b)). Things are beginning to shape up nicely, doesn't it?
+
+###### GIT references: [1b2836f](https://github.com/crescentflare/SlicingGame/commit/1b2836f48700f159064001e5f31dbc7218d0be7f) and [58e41b5](https://github.com/crescentflare/SlicingGame/commit/58e41b5ebc021609434828b9d24a1be9d7848afb)
+
+## Showing a level completion popup
+
+### Adding an event system
+
+To show a popup we're going to use the [AlertDialog](https://developer.android.com/reference/android/app/AlertDialog) object on Android and the [UIAlertController](https://developer.apple.com/documentation/uikit/uialertcontroller) object on iOS. Until now we've been able to handle all of our logic within the components. However, we need to reach into our view controller and activity to use these popup objects.
+
+We'll add an event system so our components can fire off events which can be handled in the view controller and activity. Let's begin by setting up the structure of a single event ([iOS](https://github.com/crescentflare/SlicingGame/blob/d1c203d73589bdafb119543942d500237aa7356e/slicing-ios/SlicingGame/Infrastructure/Events/AppEvent.swift) / [Android](https://github.com/crescentflare/SlicingGame/blob/d1c203d73589bdafb119543942d500237aa7356e/slicing-android/app/src/main/java/com/crescentflare/slicinggame/infrastructure/events/AppEvent.kt)). As you can see, the structure is quite similar to the image source object. It can be created in an URL-like structure or through a dictionary (iOS) or map (Android). For the popups we can use **alert** type events but in the future we may use many more (for example, to navigate through screens).
+
+To listen for events we need to add an observer interface and protocol ([iOS](https://github.com/crescentflare/SlicingGame/blob/d1c203d73589bdafb119543942d500237aa7356e/slicing-ios/SlicingGame/Infrastructure/Events/AppEventObserver.swift) / [Android](https://github.com/crescentflare/SlicingGame/blob/d1c203d73589bdafb119543942d500237aa7356e/slicing-android/app/src/main/java/com/crescentflare/slicinggame/infrastructure/events/AppEventObserver.kt)). The idea is that every container implements the interface and forwards events to its parent (by chaining them together through the viewlet inflator). That way, events can be fired off in every component throughout the entire layout structure. They will bubble up through the layout tree until it's caught by the page container which will then forward it to the activity or view controller.
+
+Implement the event observers in these components:<br/>
+Frame container ([iOS](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-1a6af529eb0c2aa7f420162347388aa6) / [Android](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-80ddd9a91f38b08c89b9fb5771b18df1))<br/>
+Linear container ([iOS](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-1ca985cb0f9a9562dc227762b55896d3) / [Android](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-8f1bf8b7ec8aa2597b14697e2a2cdbca))<br/>
+Game container ([iOS](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-fff57f2cc77d41eb262ea97f1115bf8c) / [Android](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-d2afad1501c1ac99238900d13c539b7b))<br/>
+Page container ([iOS](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-bc48c669e02426c2ba211164ac2b4691) / [Android](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345#diff-f1d591795dc2a066b40395917fa97acc))<br/>
+
+###### GIT references: [d1c203d](https://github.com/crescentflare/SlicingGame/commit/d1c203d73589bdafb119543942d500237aa7356e) and [21acefd](https://github.com/crescentflare/SlicingGame/commit/21acefd4909431b8f014a18701a548aae3e52345)
+
+&nbsp;
+
+![](images/0.0.8/event_chaining.png)
+
+###### (The event reaches the view controller or activity through the containers)
+
+### Adding the alert event
+
+Let's start by customizing the game container ([iOS](https://github.com/crescentflare/SlicingGame/commit/50aa9a676396be58482c05587724356f803278fd#diff-fff57f2cc77d41eb262ea97f1115bf8c) / [Android](https://github.com/crescentflare/SlicingGame/commit/50aa9a676396be58482c05587724356f803278fd#diff-d2afad1501c1ac99238900d13c539b7b)) component with a new property for defining the clear event. This way, we can change it to whatever we want in the [page json](https://github.com/crescentflare/SlicingGame/commit/50aa9a676396be58482c05587724356f803278fd#diff-144cae41bedc8dbb6a562ad5e6b2e356) file. Also add it to the [viewlet schema](https://github.com/crescentflare/SlicingGame/commit/50aa9a676396be58482c05587724356f803278fd#diff-e73646e22a7182478299b5aa788102ed) for our convenience. We'll use the parameters of the event object to specify which text we want to show in the popup.
+
+To actually show the popup we need to change the [view controller](https://github.com/crescentflare/SlicingGame/commit/82c94be4642c5c1212a48ff3d039ac2af55ccc64#diff-357f468d41e32e4fac7869798e5f1bf9) and [activity](https://github.com/crescentflare/SlicingGame/commit/82c94be4642c5c1212a48ff3d039ac2af55ccc64#diff-b1758f6598c33535af6d90ce42f3f06d) to also implement the event observer protocol and interface. It links itself to the page container just after inflating the layout. With that, everything should be ready to show the level completion popup in the game now.
+
+###### GIT references: [50aa9a6](https://github.com/crescentflare/SlicingGame/commit/50aa9a676396be58482c05587724356f803278fd) and [82c94be](https://github.com/crescentflare/SlicingGame/commit/82c94be4642c5c1212a48ff3d039ac2af55ccc64)

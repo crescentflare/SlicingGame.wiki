@@ -1,0 +1,102 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Creating a title bar component
+
+To create a title bar we need several things. A text component to show the title text, the title bar component itself and a page layout container to contain the title bar and the rest of the layout. Also we need to take the safe area into account (for example, to work around the front camera cutout on the iPhone 11).
+
+
+## Adding a text component
+
+### Set up localization
+
+Before we can start, we need to create a !!git_file("Localizable.strings") file on iOS to the project (don't worry about the uppercase/lowercase differences between iOS and Android, it will not matter). Also we'll add a useful string extension on !!git_file("iOS", "String+Localization.swift") and !!git_file("Android", "StringLocalization.kt") for localization.
+
+For Android there is a neat feature where we can link one entry in the strings.xml file to another with an alias (by using an @string/localized_string_key reference instead of the text of the string). In the extension there is also a way to do this on iOS (by using a #REF/LOCALIZED_STRING_KEY reference). This will be useful if there are different entries in the strings file sharing the same text (where both of them needs to stay in sync).
+
+!!git_refs(1)
+
+### Component styling
+
+For the text component we want to have a default size and color if they are not specified in the JSON file. We'll need to define this somewhere, so let's take the opportunity to set up component styling. For Android we can use the !!git_file("dimens.xml") and !!git_file("colors.xml") files. On iOS we create the !!git_file("AppDimensions", "AppDimensions.swift") singleton class as well as extensions to UIColor for !!git_file("color customization", "UIColor+AppColors.swift") and !!git_file("color conversion", "UIColor+HexValue.swift") to create a UIColor from a hexadecimal value. A set of system colors are also available in the color table for our convenience.
+
+For iOS you may have noticed that there are lookup tables for the values in the color and dimension files. We will use these to register the definitions in the !!git_file("app delegate", "AppDelegate.swift") so we can use them in our JSON files (for example, by setting a backgroundColor property to $green). On Android we can let the resource system handle it, but we still need to link it to JSON inflator in the !!git_file("base application", "BaseApplication").
+
+Other than the colors and dimensions, we also need to create a font table !!git_file_multi("AppFonts"). For Android we need to link the context to the font table, do this in the !!git_file("base application", "BaseApplication"). As we can expect there is also a lookup table here. Using that we'll be able to specify the text component font as **bold** or *italics* in the JSON file.
+
+!!git_refs(2)
+
+### The text component
+
+After all this preparation work we're now ready to add the component itself !!git_file_multi("TextView"). Register it in the !!git_file("app delegate", "AppDelegate") and !!git_file("base application", "BaseApplication"). Also extend the !!git_file("viewlet schema", "schema_viewlet") to easily see all the available properties when we edit our JSON file. Give it a try :)
+
+!!git_refs(2, 1)
+&nbsp;
+
+![](images/0.0.4/layout_challenge.png)
+
+###### (Challenge: try to recreate the layout above with the components that we currently have)
+
+
+## Adding a page container
+
+### Creating the component
+
+The page container component will work like the other containers that we have (linear and frame container). The difference is that this one will have a custom layout and will be made specifically to hold our title bar and other component items. The title bar will occupy the space used for the status and navigation bars, the background component item will take up the entire screen (and can even go below a transparent title bar) while the content items will stay within the safe area.
+
+Let's add the component itself !!git_file_multi("PageContainerView") together with a new method in the viewlet utility !!git_file_multi("ViewletUtil") to create our background component item. Also register it in the !!git_file("app delegate", "AppDelegate") and the !!git_file("base application", "BaseApplication"). We will then adjust our !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity") to use the page container as the root view and set up support for transparent system bars on Android (if the operating system supports it nicely).
+
+Before we're going to add a title bar, let's test it out first. Add the new container to our !!git_file("viewlet schema", "schema_viewlet") and adjust our !!git_file("page json", "game.json"). Then run the app. The background item should go under the status bar while the content item should stay within the safe area.
+
+!!git_refs(2)
+
+### Prepare the page container for a title bar
+
+We're going to start simple. The title bar can be a simple view and if it's set, the content area becomes smaller depending on the height of the title bar. Let's add a title bar property and adjust our custom layout in the page container !!git_file_multi("PageContainerView"). The new title bar property will also be part of the !!git_file("viewlet schema", "schema_viewlet").
+
+Right now the title bar view works, but only if its color is bright (otherwise icons like battery level and cellular strength will be unreadable). Let's add an extension !!git_file_multi("UIColor+Intensity.swift", "IntColorIntensity") that's able to calculate the light intensity of a color and use that value to adjust our status bar style in the !!git_file("view controller", "PageViewController") and !!git_file("activity", "PageActivity").
+
+!!git_refs(2)
+
+
+## Adding the title bar
+
+### Creating the component
+
+The title bar is the first component that consists of other components (a few containers and a text). Instead of adding the components manually as component items, we can create a JSON file !!git_file_multi("ComponentLayout/GameTitleBar.json", "raw/game_title_bar.json") and inflate it with JSON inflator. For now we use hard coded values for the status bar height and bar content height, we'll fix that later. Android only: if you want auto completion for these JSON files as well, you could link the viewlet schema for the Android raw resources folder.
+
+Now let's add the component itself !!git_file_multi("GameTitleBarView"). Also register it in the !!git_file("base application", "BaseApplication"), the !!git_file("app delegate", "AppDelegate") and the !!git_file("viewlet schema", "schema_viewlet"). In the component we use an inflator binder for the first time. It will hook up the ref ID values of the json structure and then manually binds them to the views (iOS) or use annotations to link them (Android). Now let's adjust our !!git_file("page json", "game.json") file and see the title bar in action.
+
+!!git_refs(1)
+
+### Making the component more dynamic
+
+The title bar has hard coded sizes and a hard coded background color but we want to make this more dynamic. The background color of the view will be forwarded to the containers inside the bar (except for the divider) and the sizes will be set by the page container (which knows the safe area sizes). We'll probably add more title bar components in the future, so let's create an !!git_file("interface", "NavigationBarComponent.kt") on Android and a !!git_file("protocol", "NavigationBarComponent.swift") on iOS for this.
+
+Let's continue to adjust the title bar component !!git_file_multi("GameTitleBarView") and remove the hard coded sizes from its JSON files !!git_file_multi("ComponentLayout/GameTitleBar.json", "raw/game_title_bar.json"). Also adjust the page container !!git_file_multi("PageContainerView"), !!git_file("activity", "PageActivity") and !!git_file("view controller", "PageViewController"). For iOS we have to hard code our title bar height value in the !!git_file("app dimensions", "AppDimensions.swift") singleton, it's not available as a public property (unfortunately).
+
+After all these changes, we're now able to change the color of the bar. Also, the status bar and title text colors will automatically update based on the background color. Adjust the page json file and try out some different colors (dark and bright) to see how everything changes.
+
+!!git_refs(1)
+&nbsp;
+
+![](images/0.0.4/safe_areas_iphonex.png)&nbsp;&nbsp;![](images/0.0.4/safe_areas_android.png)
+
+###### (The page layout: the safe area with the content items is dark grey, the title bar light grey and everything not part of the safe area is white)
+
+
+## Wrapping up
+
+### Moving the Android long press menu
+
+Before finishing this version, let's do some minor cleaning. On Android, the debug menu is opened by a long press on the screen. This can get in the way of the game interaction, so let's move it to a smaller spot. We're going to add an invisible view to the !!git_file("page container component", "PageContainerView.kt") at the center of the title bar and add a long click listener to it. With that in place, we can remove the code from our !!git_file("activity", "PageActivity").
+
+!!git_refs(1)
+
+### Customizing the bottom part outside the safe area
+
+Until now we've kind of ignored the part that's outside the safe area at the bottom. This is where the slider is on the iPhone 11 or the bottom navigation bar (with the back, home and open apps buttons) is on most Android devices. Like the title bar, let's add a custom, but very simple component !!git_file_multi("SimpleBottomBarView") and register it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate").
+
+Continue to add the component to the page container !!git_file_multi("PageContainerView"). For Android we'll also extend the !!git_file("activity", "PageActivity") so it can change the color of the system icons in the bottom navigation bar. This is only supported on Android Oreo and later, for older versions the bar reverts to black if the color is too bright. We can now test it out by adding the bottom bar to our !!git_file("viewlet schema", "schema_viewlet") and changing our !!git_file("page json", "game.json") file.
+
+!!git_refs(2, 1)
