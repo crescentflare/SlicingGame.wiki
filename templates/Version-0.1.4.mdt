@@ -1,0 +1,74 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Integrating sprites in the game
+
+After all the preparation work that we've done, we're almost ready to combine the obstacles in the sprite container with the slicing mechanism in the game container and get closer to a working game. Before doing that though, we'll extend our collision detection algorithm so we can handle rotated box shapes.
+
+
+## Collision detection with rotated boxes
+
+### Sprite rotation
+
+Before implementing the algorithm, we'll add a couple of properties to our sprite so we can rotate them. Let's begin by extending our sprite canvas !!git_file_multi("SpriteCanvas") to allow us to draw rotated rectangles. Then we can add the rotation properties to the physics object !!git_file_multi("PhysicsObject"), physics boundary !!git_file_multi("PhysicsBoundary") and sprite !!git_file_multi("Sprite") classes.
+
+The center point of rotation (the pivot) is located at the center of the sprite. We're setting the rotation of the sprite randomly, so we can test our algorithm with all kinds of different rotations. For now the physics boundaries won't rotate. Because of that, their pivot don't have a meaningful value.
+
+!!git_refs(1)
+
+### How the algorithm works
+
+Detecting collisions on rotated boxes is harder than just regular non-rotated boxes and can involve a lot of math. However, there are a number of tricks to make things a bit less complicated. One of those tricks is to decrease the size of one of the boxes, and making the other one larger by the same amount. For example having two boxes of 100 pixels and making the first box 50 pixels and the other one 150 pixels (transferring 50 pixels).
+
+![](images/0.1.4/minkowski_scaling_boxes.png)
+
+So far that doesn't sound very useful, but we can go even further by reducing the size of the first box until it's a simple point. Checking if a point collides with another shape is a lot more simple than checking if two entire shapes collide (especially with rotated boxes). This trick is part of the Minkowski difference algorithm. We can implement a simplified version, because we only have boxes.
+
+![](images/0.1.4/minkowski_reduced_to_point.png) 
+
+When dealing with rotation, the algorithm involves a bit more than just transferring the size of one box to the other. We'll actually have to overlap the first box on each point of the other box (by subtracting coordinates), then make a polygon surrounding all of these points. After that, we can check if the point will enter the polygon depending on the movement distance.
+
+![](images/0.1.4/minkowski_rotated.png)
+
+### Implementing the algorithm
+
+We'll start by extending the polygon object !!git_file_multi("Polygon"). With this, we're now able to create a new polygon from a rectangle with rotation. We need it to easily iterate through all the points in our algorithm. Also obtaining the index of the most top right point is needed so we can have a reference point while tracing our enlarged shape.
+
+Continue by adding the algorithm in the physics engine !!git_file_multi("Physics"). It generates the shape based on the Minkowski difference, and then checks if the point will intersect with the polygon. Based on the intersection point, the algorithm knows how much time it has traveled until collision, which works similar to the swept collision detection logic. It still uses the old collision detection for non-rotated boxes for optimization reasons.
+
+!!git_refs(1)
+
+### Bouncing against sloped angles
+
+We're still missing an important part. We need to adjust the movement direction based on the shape, rather than just reversing the horizontal or vertical direction. This is also the reason why the rotated shapes can get stuck in each other sometimes, because the direction is not changed enough to make it move away from the other box.
+
+Let's begin by extending the vector class !!git_file_multi("Vector") to help determine the deflection angle when sprites bounce off each other. This is stored as a normal vector, which points away from the edge that was hit. The normal vector will replace the old collision side enum in the physics engine !!git_file_multi("Physics").
+
+Continue by changing the physics object !!git_file_multi("PhysicsObject") and physics boundary !!git_file_multi("PhysicsBoundary") classes to include the normal vector. Finally calculate the new movement direction in the sprite object !!git_file_multi("Sprite"). The new movement direction is only applied when it actually is moving away from the other object. This is needed, because two sprites moving to the right can still collide. Without the check, it could pull the other object back after collision.
+
+!!git_refs(1, 1)
+
+
+## Sprites, slicing and collision
+
+### Integrating sprite container and game container
+
+We'll start by adding the sprite container to the level view component !!git_file_multi("LevelView"). Like the sprite container, it's able to create sprites and adjust the fps setting (which are forwarded to the sprite container). Add these to the viewlet schema !!git_file("viewlet schema", "schema_viewlet") as well. For Android we need to adjust the !!git_file("sprite container component", "SpriteContainerView.kt") to enable it to draw itself. Adjust the !!git_file("page json", "game.json") file to test our changes.
+
+The final step is to adjust the game container component !!git_file_multi("GameContainerView"). Just like the level view, it also forwards sprite creation and the fps setting to the components inside. Apply the changes to the !!git_file("viewlet schema", "schema_viewlet") and the !!git_file("page json", "game.json") file as well. Now we can finally see our slicing interaction again :)
+
+!!git_refs(2)
+
+### Slicing the physics boundaries
+
+Now it's time to make the sprites bounce against the sliced level area, rather than the outer level boundaries. But before we start, let's first reduce the amount of sprites and remove their rotation. Make these changes in the sprite object !!git_file_multi("Sprite") and the !!git_file("page json", "game.json") file.
+
+With that out of the way, we can now continue with generating the collision boundaries. The idea is to trace the sliced area polygon and create boxes surrounding it. Our slices are not perfectly straight, so we need to add rotation to the physics boundary object !!git_file_multi("PhysicsBoundary"). We also need to be able to changes our sliced area, adjust the physics engine !!git_file_multi("Physics") to add a way to unregister objects.
+
+Continue by changing level canvas view !!git_file_multi("LevelCanvasView") to obtain the sliced level area. Then adjust the sprite container component !!git_file_multi("SpriteContainerView") to generate the boundary boxes. Make the final change to the level component !!git_file_multi("LevelView"). It will (re-)generate the physics boundaries after a slice is made.
+
+Now we can finally see how the gameplay can be like. We still need to make a few changes, like losing lives and preventing sprites to be sliced outside of the level. However, we're getting close now. Before finishing this version, we're going to visualize the other level boundaries, which can help us with testing in the future.
+
+Adjust the sprite container !!git_file_multi("SpriteContainerView"), game container !!git_file_multi("GameContainerView") and level !!git_file_multi("LevelView") components to draw the physics boundaries. Drawing is optional and can be configured in the !!git_file("page json", "game.json") file. Add the property to the !!git_file("viewlet schema", "schema_viewlet") as well.
+
+!!git_refs(3, 1)
