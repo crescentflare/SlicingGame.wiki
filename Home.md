@@ -129,3 +129,12 @@ Let's begin by implementing a simple sprite layer drawing a couple of black squa
 
 We'll continue to improve our sprite movement by adding collision detection. We'll start by adding simple bounding box collision checks and then improve it with swept collision detection. [Continue...](Version-0.1.3)
 <br clear="left"/>
+
+---
+
+<img src="images/previews/preview_0.1.4.png" align="left">
+
+### Version 0.1.4: integrating sprites in the game
+
+Let's return to our slicing demo by using the game container again and add the sprite container component. Also we're going to extend our collision detection algorithm to support rotated boxes. [Continue...](Version-0.1.4)
+<br clear="left"/>
