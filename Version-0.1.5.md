@@ -29,7 +29,7 @@ Right now our sprites check collision against our slice, but not the other way a
 
 For the rectangle intersection check we can use a method that's similar to the swept collision detection algorithm. The polygon intersection check is a bit more difficult. We need to check if the slice vector will hit any of the outer polygon edges. But before that we need to determine if the starting point is already inside the polygon. To do this, we can create a vector from that starting point to a point to the right of the polygon and see if it intersects any inner polygon edge.
 
-![](images/0.1.5/intersect_line_rect.png)&nbsp;![](images/0.1.5/intersect_inside_polygon.png)&nbsp;![](images/0.1.5/intersect_line_polygon.png)
+![](images/0.1.5/intersect_line_rect.png)&nbsp;![](images/0.1.5/intersect_line_polygon.png)&nbsp;![](images/0.1.5/intersect_inside_polygon.png)
 
 ###### (Visualizes the intersection checks that we need)
 
