@@ -138,3 +138,12 @@ We'll continue to improve our sprite movement by adding collision detection. We'
 
 Let's return to our slicing demo by using the game container again and add the sprite container component. Also we're going to extend our collision detection algorithm to support rotated boxes. [Continue...](Version-0.1.4)
 <br clear="left"/>
+
+---
+
+<img src="images/previews/preview_0.1.5.png" align="left">
+
+### Version 0.1.5: handle slicing with sprites
+
+We're almost ready to have all core mechanics in place for a demo, we just have to make sure that we can't slice through our sprites anymore. Also we're going to add some checks to keep the sprites within our level. [Continue...](Version-0.1.5)
+<br clear="left"/>
