@@ -1,0 +1,69 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Handle slicing with sprites
+
+Currently we have a slicing algorithm that removes the smallest part of the slice. However, this doesn't take the sprites into account. As a result, sprites can end up outside of the sliced area. Also there is no penalty for slicing through the sprites yet.
+
+We'll improve the algorithm by adding this penalty and make sure that the sprites will stay within the level. Also we'll allow the level to be sliced in two halves when the player slices between two sprites.
+
+
+## Collision detection between sprites and slices
+
+### Canceling a slice when it touches a sprite
+
+Let's start simple and add a thin physics boundary when a slice is being prepared. The sprites will bounce off of it while the player drags the slice. This boundary is added in the sprite container view !!git_file_multi("SpriteContainerView"). The game container component !!git_file_multi("GameContainerView") is then able to update this boundary while the player prepares the slice through the level component !!git_file_multi("LevelView").
+
+The next step is to mark this boundary as lethal, so we can cancel the slice (and add an actual penalty in the future). Add this property to the physics object !!git_file_multi("PhysicsObject"), physics boundary !!git_file_multi("PhysicsBoundary") and sprite !!git_file_multi("Sprite") objects. Then we can detect this with a listener or delegate, which we need to add to the physics engine !!git_file_multi("Physics"). Finally hook it up to the sprite container !!git_file_multi("SpriteContainerView"), level !!git_file_multi("LevelView") and game container !!git_file_multi("GameContainerView") components.
+
+!!git_refs(2)
+
+### Adding a vibration module
+
+Canceling a slice when hit is just the beginning. It would be nice if we can give the player feedback when he did something wrong. Let's add a module so we can vibrate the device when this happens. Start by adding the module itself !!git_file_multi("VibrateModule") and registering it in the !!git_file("base application", "BaseApplication") and !!git_file("app delegate", "AppDelegate"). For Android we also need to add a permission to the !!git_file("manifest", "AndroidManifest").
+
+We're going to trigger this module through an event. Configure this in the game container component !!git_file_multi("GameContainerView"). With everything in place we can update our !!git_file("viewlet schema", "schema_viewlet") and !!git_file("module schema", "schema_module") and use our module in the !!git_file("page json", "game.json") file.
+
+!!git_refs(1)
+
+### Extending our collision detection algorithms
+
+Right now our sprites check collision against our slice, but not the other way around. Because of this, we're still able to drag our slice through the sprites. To fix this we need to check if any of the sprites intersect with our slice vector. For rotated sprites we need to test for intersection between a vector and a polygon, for non-rotated sprites we can use a more simple check with a rectangle.
+
+For the rectangle intersection check we can use a method that's similar to the swept collision detection algorithm. The polygon intersection check is a bit more difficult. We need to check if the slice vector will hit any of the outer polygon edges. But before that we need to determine if the starting point is already inside the polygon. To do this, we can create a vector from that starting point to a point to the right of the polygon and see if it intersects any inner polygon edge.
+
+![](images/0.1.5/intersect_line_rect.png)&nbsp;![](images/0.1.5/intersect_inside_polygon.png)&nbsp;![](images/0.1.5/intersect_line_polygon.png)
+
+###### (Visualizes the intersection checks that we need)
+
+### Implementing slice collision detection
+
+Extend the vector !!git_file_multi("Vector") and polygon !!git_file_multi("Polygon") objects with the intersection checks mentioned above. With these in place we can use them in our physics engine !!git_file_multi("Physics"). Implement the collision check in the sprite container !!git_file_multi("SpriteContainerView") and game container !!git_file_multi("GameContainerView") components so we can cancel the slice when hit.
+
+We're almost ready now. There is one situation we didn't take into account yet. The player is able to quickly drag his slice through the sprites if it happens quick enough. To solve this, we can create a polygon that covers the area between the two slices and check for intersection. Extend the polygon object !!git_file_multi("Polygon") to check if polygons intersect with each other and implement it in the physics engine !!git_file_multi("Physics"). Then create this polygon and do the check in the sprite container component !!git_file_multi("SpriteContainerView").
+
+!!git_refs(2, 1)
+
+## Advanced slicing
+
+### Keeping sprites in the level
+
+To keep the sprites inside of our level, we need to count how many sprites will remain after slicing the level area. We can then remove the area that has the least amount of sprites. If no sprites are present, it will fall back to our old algorithm. Count for sprites in the sprite container component !!git_file_multi("SpriteContainerView") and improve the slicing algorithm in the level component !!git_file_multi("LevelView"). When slicing between sprites it's still possible to get some of them outside of the level area, but we'll get to that soon.
+
+!!git_refs(1)
+
+### Splitting the level
+
+Now it's time for the interesting part. After splitting the level we will duplicate the level canvas and add it to the level. We can keep the single sprite container (and physics engine) though, because we can handle that with physics boundaries. We also need to add a width property to the slice so we can actually see the boundary between the two level parts. This property will also be used for the size of the physics boundary boxes, instead of using the big boxes that we have now.
+
+First implement the thinner physics boundary boxes in the sprite container component !!git_file_multi("SpriteContainerView"). Because the slices are bigger we need to take that into account for our collision as well, implement this in the level component !!git_file_multi("LevelView"). Add the slice width property to the game container component !!git_file_multi("GameContainerView") as well. Now we can start using it by defining it in our !!git_file("viewlet schema", "schema_viewlet") and !!git_file("page json", "game.json") file.
+
+Let's continue to implement the actual splitting of the level. Because we can do multiple splits, we need to improve the sprite counting mechanism in the sprite container component !!git_file_multi("SpriteContainerView"). The level canvas component !!git_file_multi("LevelCanvasView") will be extended so we can easily create duplicates. The main bulk of the work happens in the level component !!git_file_multi("LevelView"). It can handle multiple level canvas views now and it has to keep track of all of them to determine how many parts of the level are cleared.
+
+!!git_refs(2)
+
+### Preparing a demo
+
+Every basic design concept should be in place now so we can prepare a demo for ourselves to start evaluating it. To make it a bit better, increase the challenge in the !!git_file("page json", "game.json") file and remove the setting to draw the physics boundaries. Now is also the perfect time to gather feedback from other people to determine our main points to improve upon.
+
+!!git_refs(1, 1)
