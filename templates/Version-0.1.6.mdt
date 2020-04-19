@@ -1,0 +1,58 @@
+!!git_branches("develop")
+!!git_skip_commits(2)
+
+# Processing the first round of feedback
+
+When developing an app it's very important to gather feedback. It's especially true for games, because their interactions are more unique. Basically the player must be able to learn playing the game with little or no tutorials. While letting others play our game we try to see if they understand how to play it, look or listen for moments they may be confused and ask how the game can be improved to take those away. Also we're interested in the fun factor, to see if they enjoy the challenges and rewards the game provide.
+
+The first improvement is an important one. The slicing mechanism caused some confusion, mostly the part where the slice preview is extended to the screen edges with the penalty of hitting an obstacle (even if the player didn't actually moved its finger there). Also the player has a tendency to drag the slice to both edges of the level area.
+
+The second improvement we need is improving the challenge. The penalty for hitting an obstacle was hardly noticeable. We need add a game over state for that.
+
+
+## Adding changes to the slicing mechanic
+
+### How to improve
+
+The first thing we want to do is to remove one part of the slicing algorithm. The slice shouldn't automatically be extended to the screen edges. However, the consequence is that the player needs to drag the slice from both level area edges, which are rather close to the border of the screen. We need to implement a snapping mechanic so the player doesn't have to make pixel perfect slices for them to work.
+
+Another improvement is handling multiple level areas when the level has been split. The idea is that we usually only want to slice one of the level areas, which should be easy to do with the snapping mechanic in place. However, it would be nice if the player would still be able to slice two separate level areas in one go by dragging a bit further. We will add this situation to our snapping mechanic as well.
+
+![](images/0.1.6/basic_slice.png)&nbsp;![](images/0.1.6/single_slice.png)&nbsp;![](images/0.1.6/double_slice.png)
+
+###### (Shows the slices that can be made with the improved slicing mechanic)
+
+### Adjusting the slice preview
+
+Let's start by changing the slice preview component !!git_file_multi("LevelSlicePreviewView"). Because the slice won't automatically extend to the screen edges anymore, we can remove the thin preview line. As a result, we need to update the game container component as well !!git_file_multi("GameContainerView"). Update the level component !!git_file_multi("LevelView") to fix the collision detection algorithm.
+
+After making these changes, some code is not used anymore and can be cleaned up. We can remove a color from the !!git_file("colors resource", "colors.xml") and !!git_file("UIColor extension", "UIColor+AppColors.swift") files, a dimension from the !!git_file("dimensions resource", "dimens.xml") and !!git_file("app dimensions", "AppDimensions.swift") files and finally remove a configurable property from the !!git_file("viewlet schema", "schema_viewlet") file.
+
+!!git_refs(1)
+
+### Snapping the slice
+
+With the snapping mechanic we'd like to do two things. To check on which level areas we're slicing on and how close our touch start and end positions are to the edges of these areas. To find the points lying on these edges, we're going to store our touch positions into a vector, extend it to the screen edges and then collect the intersection points of the level area edges. We can then calculate the distance of each point relative to the touch positions as well (to check how far we need to move before the touch positions snap into place).
+
+Start by extending the vector object !!git_file_multi("Vector") to gather these intersection points and then implement the algorithm in the level component !!git_file_multi("LevelView"). In the result of the algorithm we can't just return the vector, we also need to know which level areas can be sliced. The slice still need to be extended to the screen edges for the actual slice algorithm (otherwise it may fail due to precision errors), but now we can restrict it to certain level areas based on the result of the snapping mechanic. Update the game container component !!git_file_multi("GameContainerView") to hook it up with the touch interaction.
+
+!!git_refs(1, 1)
+
+
+## Adding a game over state
+
+### Implementing multiple events
+
+We've now reached a limit of our event system. For a proper game over we'd like to do three things: vibrate the device, show a message that the player needs to start over and actually reset the game. However, we can only trigger one event the moment a slice is hit by an obstacle. To solve this, we're going to change the single event into an array. Then when the events are triggered, it will send all three of them to the event system which can then be picked up by the different modules.
+
+To easily create one or more events from our JSON structure we can add a new factory method to our app event object !!git_file_multi("AppEvent"). With that in place we can place the array in our game container component !!git_file_multi("GameContainerView"). The old single event property is still supported in the JSON file which is used as a fallback when the array is not needed. Make sure to update the !!git_file("viewlet schema", "schema_viewlet") as well.
+
+!!git_refs(1)
+
+### Implementing the events
+
+Now that we have support for multiple events we can easily add them to our !!git_file("json page", "game.json") file. It will trigger the alert module to show a message, the vibrate module to vibrate the device and the game module to reset the game to its initial state (all at the same time). In addition to that we also need to add the new message to our !!git_file("localizable strings", "Localizable.strings") and !!git_file("string resource", "strings.xml") files.
+
+It would be nice if our other components also had support to trigger multiple events. Let's make that happen by extending the image button !!git_file_multi("ImageButtonView"), game title bar !!git_file_multi("GameTitleBarView") and game container !!git_file_multi("GameContainerView") components. Add these changes to the !!git_file("viewlet schema", "schema_viewlet") as well.
+
+!!git_refs(2, 1)
