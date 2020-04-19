@@ -154,5 +154,5 @@ We're almost ready to have all core mechanics in place for a demo, we just have 
 
 ### Version 0.1.6: processing the first round of feedback
 
-After making a first demo we're ready to process any feedback that we may have received. An important improvement is to change the way a slice is made to remove some mechanics that can confuse the player. Also we're improving the support for multiple events to implement a proper game over state. [Continue...](Version-0.1.6)
+After making a first demo we're ready to process any feedback that we may have received. An important improvement is to change the way a slice is made. Also we're adding support for multiple events to implement a proper game over state. [Continue...](Version-0.1.6)
 <br clear="left"/>
