@@ -147,3 +147,12 @@ Let's return to our slicing demo by using the game container again and add the s
 
 We're almost ready to have all core mechanics in place for a demo, we just have to make sure that we can't slice through our sprites anymore. Also we're going to add some checks to keep the sprites within our level. [Continue...](Version-0.1.5)
 <br clear="left"/>
+
+---
+
+<img src="images/previews/preview_0.1.6.png" align="left">
+
+### Version 0.1.6: processing the first round of feedback
+
+After making a first demo we're ready to process any feedback that we may have received. An important improvement is to change the way a slice is made to remove some mechanics that can confuse the player. Also we're improving the support for multiple events to implement a proper game over state. [Continue...](Version-0.1.6)
+<br clear="left"/>
