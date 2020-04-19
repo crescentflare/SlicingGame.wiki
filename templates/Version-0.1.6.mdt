@@ -7,14 +7,14 @@ When developing an app it's very important to gather feedback. It's especially t
 
 The first improvement is an important one. The slicing mechanism caused some confusion, mostly the part where the slice preview is extended to the screen edges with the penalty of hitting an obstacle (even if the player didn't actually moved its finger there). Also the player has a tendency to drag the slice to both edges of the level area.
 
-The second improvement we need is improving the challenge. The penalty for hitting an obstacle was hardly noticeable. We need add a game over state for that.
+The second thing we need to change is to increase the challenge. The penalty for hitting an obstacle is hardly noticeable. We need to add a game over state for that.
 
 
 ## Adding changes to the slicing mechanic
 
 ### How to improve
 
-The first thing we want to do is to remove one part of the slicing algorithm. The slice shouldn't automatically be extended to the screen edges. However, the consequence is that the player needs to drag the slice from both level area edges, which are rather close to the border of the screen. We need to implement a snapping mechanic so the player doesn't have to make pixel perfect slices for them to work.
+The first thing we want to do is to remove one part of the slicing algorithm. The slice shouldn't automatically extend to the screen edges. However, the consequence is that the player needs to drag the slice to both level area edges, which are rather close to the border of the screen. We need to implement a snapping mechanic so the player doesn't have to make pixel perfect slices for them to work.
 
 Another improvement is handling multiple level areas when the level has been split. The idea is that we usually only want to slice one of the level areas, which should be easy to do with the snapping mechanic in place. However, it would be nice if the player would still be able to slice two separate level areas in one go by dragging a bit further. We will add this situation to our snapping mechanic as well.
 
@@ -32,9 +32,9 @@ After making these changes, some code is not used anymore and can be cleaned up.
 
 ### Snapping the slice
 
-With the snapping mechanic we'd like to do two things. To check on which level areas we're slicing on and how close our touch start and end positions are to the edges of these areas. To find the points lying on these edges, we're going to store our touch positions into a vector, extend it to the screen edges and then collect the intersection points of the level area edges. We can then calculate the distance of each point relative to the touch positions as well (to check how far we need to move before the touch positions snap into place).
+With the snapping mechanic we'd like to do two things. To check on which level areas we're slicing on and how close our touch positions are to the edges of these areas. To find the points lying on these edges, we're going to store our touch positions into a vector, extend it to the screen edges and then collect the intersection points of the level area edges. We can then calculate the distance of each point relative to the touch positions as well (to check how far we need to move before the touch positions snap into place).
 
-Start by extending the vector object !!git_file_multi("Vector") to gather these intersection points and then implement the algorithm in the level component !!git_file_multi("LevelView"). In the result of the algorithm we can't just return the vector, we also need to know which level areas can be sliced. The slice still need to be extended to the screen edges for the actual slice algorithm (otherwise it may fail due to precision errors), but now we can restrict it to certain level areas based on the result of the snapping mechanic. Update the game container component !!git_file_multi("GameContainerView") to hook it up with the touch interaction.
+Start by extending the vector object !!git_file_multi("Vector") to gather these intersection points and then implement the algorithm in the level component !!git_file_multi("LevelView"). In the result of the algorithm we can't just return the vector, we also need to know which level areas can be sliced. The slice still need to be extended to the screen edges for the actual slice algorithm (otherwise it may fail due to precision errors), but a restriction is in place for certain level areas based on the result of the snapping mechanic. Update the game container component !!git_file_multi("GameContainerView") to hook it up with the touch interaction.
 
 !!git_refs(1, 1)
 
